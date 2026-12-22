@@ -356,6 +356,106 @@ theorem check_passes {S : TransactionState} {ss : Substate} {g : Nat} {memory : 
 
 /-! ## The request of the EIP -/
 
+/-- The big-endian number of the bytes of an address is the address. -/
+theorem ofBE_addressBytes (c : Address) :
+    EthLib.Base.ByteOrder.ofBE (addressBytes c).data.toList = c.toU256.toNat := by
+  have hw := loadWord_wordBytes c.toU256
+  unfold loadWord at hw
+  rw [show (32 : Nat) = (wordBytes c.toU256).size from (size_wordBytes _).symm,
+    bufferRead_zero_size] at hw
+  have hlt := EthLib.Base.ByteOrder.ofBE_lt (wordBytes c.toU256).data.toList
+  have hv := congrArg BitVec.toNat hw
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by simpa [size_wordBytes] using hlt)] at hv
+  have hsplit : wordBytes c.toU256 =
+      (wordBytes c.toU256).extract 0 12 ++ (wordBytes c.toU256).extract 12 32 := by
+    rw [← ByteArray.extract_eq_extract_append_extract 12 (by omega) (by omega),
+      show (32 : Nat) = (wordBytes c.toU256).size from (size_wordBytes _).symm,
+      ByteArray.extract_zero_size]
+  rw [hsplit] at hv
+  simp only [ByteArray.data_append, Array.toList_append, EthLib.Base.ByteOrder.ofBE_append] at hv
+  have h1 := EthLib.Base.ByteOrder.ofBE_lt ((wordBytes c.toU256).extract 12 32).data.toList
+  have hc := EthLib.Base.Address.toNat_toU256_lt c
+  have hlen : ((wordBytes c.toU256).extract 12 32).data.toList.length = 20 := by
+    simp [size_wordBytes]
+  rw [hlen] at hv h1
+  rw [addressBytes]
+  omega
+
+/-- The word of the caller and a sweep threshold in its top two bytes. -/
+theorem word_first (c : Address) {sw : U256} {sweep : ByteArray} (hs : sweep.size = 2)
+    (hsw : sw.toNat = EthLib.Base.ByteOrder.ofBE sweep.data.toList * 2 ^ 240) :
+    bitwiseOr c.toU256 sw = loadWord (sweep ++ zeros 10 ++ addressBytes c) 0 32 := by
+  have hc := EthLib.Base.Address.toNat_toU256_lt c
+  have ha := ofBE_addressBytes c
+  have hsl := EthLib.Base.ByteOrder.ofBE_lt sweep.data.toList
+  have hlen : sweep.data.toList.length = 2 := by simpa using hs
+  rw [hlen] at hsl
+  have hB : (sweep ++ zeros 10 ++ addressBytes c).size = 32 := by
+    simp [hs, addressBytes, size_wordBytes]
+  apply BitVec.eq_of_toNat_eq
+  unfold loadWord bitwiseOr
+  rw [← hB, bufferRead_zero_size, BitVec.toNat_or, hsw, BitVec.toNat_ofNat]
+  simp only [ByteArray.data_append, Array.toList_append, EthLib.Base.ByteOrder.ofBE_append, ha,
+    zeros]
+  have hz : EthLib.Base.ByteOrder.ofBE (List.replicate 10 (0 : UInt8)) = 0 := by decide
+  have hl : (addressBytes c).data.toList.length = 20 := by simp [addressBytes, size_wordBytes]
+  simp only [Array.toList_replicate, List.length_replicate, hz, hl, Nat.add_zero]
+  generalize EthLib.Base.ByteOrder.ofBE sweep.data.toList = k at *
+  rw [Nat.or_comm, ← Nat.shiftLeft_eq, ← Nat.shiftLeft_add_eq_or_of_lt (by omega),
+    Nat.shiftLeft_eq]
+  omega
+
+/-- Two words read from 32 bytes are equal when the bytes are. -/
+theorem loadWord_eq_of_extract {X Y : ByteArray} {i j : Nat} (hX : i + 32 ≤ X.size)
+    (hY : j + 32 ≤ Y.size) (h : X.extract i (i + 32) = Y.extract j (j + 32)) :
+    loadWord X i 32 = loadWord Y j 32 := by
+  have e : bufferRead X i 32 = bufferRead Y j 32 := by
+    have := congrArg (fun b : ByteArray => b.data.toList)
+      ((read_eq_extract hX).trans (h.trans (read_eq_extract hY).symm))
+    simpa using this
+  unfold loadWord
+  rw [e]
+
+/-- The four words of input after the first, as the EIP slices them. -/
+theorem words_tail (hsize : 128 ≤ message.calldata.size) :
+    [loadWord message.calldata 0 32, loadWord message.calldata 32 32,
+      loadWord message.calldata 64 32, loadWord message.calldata 96 32] =
+    [loadWord (message.calldata.extract 0 48) 0 32,
+      loadWord ((message.calldata.extract 0 48).extract 32 48 ++
+        (message.calldata.extract 48 128).extract 0 16) 0 32,
+      loadWord (message.calldata.extract 48 128) 16 32,
+      loadWord (message.calldata.extract 48 128) 48 32] := by
+  simp only [List.cons.injEq, and_true]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> refine loadWord_eq_of_extract (by omega) ?_ ?_
+  all_goals first
+    | (simp only [ByteArray.size_extract, ByteArray.size_append]; omega)
+    | (simp only [ByteArray.extract_extract, ByteArray.extract_append_extract, Nat.reduceAdd,
+        Nat.min_def, Nat.max_def, Nat.reduceLeDiff, ↓reduceIte])
+
+/-- The sweep threshold in the top two bytes of a word read from byte 128. -/
+theorem sweep_word (hsize : 130 ≤ message.calldata.size) :
+    (bitwiseShl 240#256 (bitwiseShr 240#256 (loadWord message.calldata 128 32))).toNat =
+      EthLib.Base.ByteOrder.ofBE (message.calldata.extract 128 130).data.toList * 2 ^ 240 := by
+  have hs : (message.calldata.extract 128 130).data.toList = bufferRead message.calldata 128 2 := by
+    have := congrArg (fun b : ByteArray => b.data.toList) (read_eq_extract (start := 128)
+      (size := 2) (data := message.calldata) (by omega))
+    simpa using this.symm
+  have hr : bufferRead message.calldata 128 32 =
+      bufferRead message.calldata 128 2 ++ bufferRead message.calldata 130 30 :=
+    bufferRead_add _ _ 2 30
+  have h1 := EthLib.Base.ByteOrder.ofBE_lt (bufferRead message.calldata 128 2)
+  have h2 := EthLib.Base.ByteOrder.ofBE_lt (bufferRead message.calldata 130 30)
+  rw [bufferRead_length] at h1 h2
+  rw [hs]
+  unfold bitwiseShl bitwiseShr loadWord
+  simp only [BitVec.reduceToNat, Nat.reduceLT, ↓reduceIte]
+  simp only [BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, BitVec.toNat_ofNat, hr,
+    EthLib.Base.ByteOrder.ofBE_append, bufferRead_length, Nat.shiftLeft_eq,
+    Nat.shiftRight_eq_div_pow]
+  generalize EthLib.Base.ByteOrder.ofBE (bufferRead message.calldata 128 2) = a at *
+  generalize EthLib.Base.ByteOrder.ofBE (bufferRead message.calldata 130 30) = b at *
+  omega
+
 theorem words_registration (hsize : message.calldata.size = 2394) :
     [bitwiseOr message.caller.toU256
         (bitwiseShl 240#256 (bitwiseShr 240#256 (loadWord message.calldata 128 32))),
@@ -363,7 +463,8 @@ theorem words_registration (hsize : message.calldata.size = 2394) :
       loadWord message.calldata 64 32, loadWord message.calldata 96 32] =
     validatorWords message.caller (message.calldata.extract 0 48)
       (message.calldata.extract 48 128) (message.calldata.extract 128 130) := by
-  sorry
+  rw [validatorWords, word_first _ (by simp; omega) (sweep_word (by omega)),
+    words_tail (by omega)]
 
 theorem words_consolidation (hsize : message.calldata.size = 128) :
     [bitwiseOr message.caller.toU256 0,
@@ -371,22 +472,68 @@ theorem words_consolidation (hsize : message.calldata.size = 128) :
       loadWord message.calldata 64 32, loadWord message.calldata 96 32] =
     validatorWords message.caller (message.calldata.extract 0 48)
       (message.calldata.extract 48 128) (zeros 2) := by
-  sorry
+  rw [validatorWords, word_first _ (sweep := zeros 2) rfl (by decide),
+    words_tail (by omega)]
+
+/-- The first 20 bytes of the word of the caller shifted up by 96 bits are its address. -/
+theorem callerBytes (c : Address) :
+    memoryReadBytes (wordBytes (bitwiseShl 96#256 c.toU256)) 0 20 = addressBytes c := by
+  rw [memoryReadBytes_eq_bufferBytes (by rw [size_wordBytes]; decide), addressBytes]
+  refine EthLib.Base.eq_of_byteAtOrZero (by simp [size_bufferBytes, size_wordBytes]) fun i => ?_
+  rw [byteAtOrZero_bufferBytes, EthLib.Base.byteAtOrZero_extract, size_wordBytes]
+  by_cases hi : i < 20
+  · rw [ite_eq_left hi, ite_eq_left (by omega), Nat.zero_add,
+      EthLib.Execution.Blocks.RequestQueue.byteAtOrZero_wordBytes_shl _ hi]
+  · rw [ite_eq_right hi, ite_eq_right (by omega)]
+
+/-- Bytes from a list then bytes from a list are the bytes of the joined list. -/
+theorem mk_append (a b : List UInt8) :
+    (⟨(a ++ b).toArray⟩ : ByteArray) = ⟨a.toArray⟩ ++ ⟨b.toArray⟩ := by
+  apply ByteArray.ext
+  simp
 
 theorem log_registration (hsize : message.calldata.size = 2394) :
     logBytes message = validatorLog message.caller (message.calldata.extract 0 48)
       (message.calldata.extract 48 128) (message.calldata.extract 128 130) := by
-  sorry
+  rw [logBytes, validatorLog, callerBytes, read_eq_extract (by omega)]
+  simp only [ByteArray.append_assoc]
+  rw [← ByteArray.extract_eq_extract_append_extract 128 (by omega) (by omega),
+    ← ByteArray.extract_eq_extract_append_extract 48 (by omega) (by omega)]
 
 theorem log_consolidation (hsize : message.calldata.size = 128) :
     logBytes message = validatorLog message.caller (message.calldata.extract 0 48)
       (message.calldata.extract 48 128) (zeros 2) := by
-  sorry
+  rw [logBytes, validatorLog, callerBytes, show 130 = 128 + 2 from rfl, bufferRead_add,
+    mk_append, read_eq_extract (by omega), bufferRead_of_size_le _ (by omega)]
+  simp only [ByteArray.append_assoc]
+  rw [← ByteArray.append_assoc (a := message.calldata.extract 0 48),
+    ← ByteArray.extract_eq_extract_append_extract 48 (by omega) (by omega)]
+  simp only [zeros, Nat.zero_add]
+  rfl
+
+/-- A word read from 32 bytes is zero exactly when the bytes are. -/
+theorem loadWord_eq_zero_iff (data : ByteArray) (start : Nat) :
+    loadWord data start 32 = 0 ↔ bufferRead data start 32 = List.replicate 32 0 := by
+  have hlen := bufferRead_length data start 32
+  have hlt := EthLib.Base.ByteOrder.ofBE_lt (bufferRead data start 32)
+  rw [hlen] at hlt
+  unfold loadWord
+  rw [show (0 : U256) = BitVec.ofNat 256 0 from rfl, ofNat_eq_ofNat (by omega) (by decide),
+    EthLib.Base.ByteOrder.ofBE_eq_zero_iff, List.eq_replicate_iff]
+  simp [hlen]
 
 theorem consolidation_iff (hsize : 80 ≤ message.calldata.size) :
     (((message.calldata.extract 48 128).extract 0 32 == zeros 32) = true) ↔
       loadWord message.calldata 48 32 = 0 := by
-  sorry
+  rw [loadWord_eq_zero_iff, ByteArray.extract_extract, beq_iff_eq,
+    show min (48 + 32) 128 = 48 + 32 from rfl, ← read_eq_extract (by omega), zeros]
+  constructor
+  · intro h
+    have := congrArg (fun b : ByteArray => b.data.toList) h
+    simpa using this
+  · intro h
+    rw [h]
+    rfl
 
 /-! ## The call -/
 
