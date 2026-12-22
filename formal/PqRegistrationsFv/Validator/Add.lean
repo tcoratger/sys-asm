@@ -1,11 +1,14 @@
 module
 
-public import PqRegistrationsFv.ProofOfPossession
+public import PqRegistrationsFv.Input
 public import PqRegistrationsFv.Spec
-public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
 
 /-!
 # A call that adds a request to the validator queue
+
+- A registration passes the check of the proof of possession, then stores five words and logs.
+- A consolidation skips the check, and stores its words with a zero sweep threshold.
+- Every other call reverts with no output and no state change.
 -/
 
 @[expose] public section
@@ -19,6 +22,7 @@ open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage Answer
   storageOf_recordStorageRead)
 open EthLib.Execution.Blocks.RequestQueue (setSlot setSlot_congr sstore_then sload_then)
+open PqRegistrationsFv.Input (ofNat_eq_ofNat xor_size loadWord_eq_of_extract callerBytes)
 
 variable {fork : Fork} {message : Message fork} {gas : Nat} {state : TransactionState}
   {substate : Substate} {returnData : ByteArray}
@@ -28,11 +32,13 @@ abbrev logBytes (message : Message fork) : ByteArray :=
   memoryReadBytes (wordBytes (bitwiseShl 96#256 message.caller.toU256)) 0 20 ++
     ⟨(bufferRead message.calldata 0 130).toArray⟩
 
+/-- The data of the log has 150 bytes. -/
 theorem size_logBytes : (logBytes message).size = 150 := by
   simp only [logBytes, ByteArray.size_append]
   rw [size_memoryReadBytes (by rw [size_wordBytes]; decide)]
   simp [bufferRead_length]
 
+/-- From memory of 0 or 2,624 bytes, the caller and the input reach memory before the log. -/
 theorem log_memory {S : TransactionState} {ss : Substate} {g s : Nat} {t : U256}
     (hs : s = 0 ∨ s = 2624) (hfork : .shapella ≤ fork) (hgas : 100 ≤ g) :
     Hoare fork (Known CODE message 323 [t] s [] g S ss returnData)
@@ -64,6 +70,7 @@ theorem log_memory {S : TransactionState} {ss : Substate} {g s : Nat} {t : U256}
         rw [List.mem_singleton.mp hf]; exact List.mem_cons_self⟩
     decide
 
+/-- LOG0 appends a log of the 150 bytes at the start of memory. -/
 theorem log_at {S : TransactionState} {ss : Substate} {g s : Nat} {t : U256} {bytes : ByteArray}
     {facts : List (Nat × ByteArray)} (hb : bytes.size = 150) (hs : 150 ≤ s)
     (hstatic : message.isStatic = false) (hgas : 1575 ≤ g) :
@@ -90,6 +97,7 @@ theorem log_at {S : TransactionState} {ss : Substate} {g s : Nat} {t : U256} {by
     Nat.reduceAdd, Nat.reduceMul] at hat'
   exact ⟨after, hreach, _, _, rfl, hat'⟩
 
+/-- The enqueue stores the five words, logs the request, moves the tail and stops. -/
 theorem tail {S : TransactionState} {ss : Substate} {memory : ByteArray} {g : Nat} {sw : U256}
     (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
@@ -241,16 +249,6 @@ theorem revert_inhibitor (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hvalue :
   exact revert_at ((TransactionState.ReadsAs.refl _).recordStorageRead _ _) hfork
     (by simp [STACK_LIMIT]) (by omega)
 
-/-- Two words of numbers below `2^256` are equal exactly when the numbers are. -/
-theorem ofNat_eq_ofNat {k n : Nat} (hk : k < 2 ^ 256) (hn : n < 2 ^ 256) :
-    BitVec.ofNat 256 k = BitVec.ofNat 256 n ↔ k = n := by
-  constructor
-  · intro e
-    have := congrArg BitVec.toNat e
-    simpa [Nat.mod_eq_of_lt hn, Nat.mod_eq_of_lt hk] using this
-  · rintro rfl
-    rfl
-
 /-- The comparison of the size of the input with a number below `2^256`. -/
 theorem equal_size {k : Nat} (hk : k < 2 ^ 256) (hdata : message.calldata.size < 2 ^ 256) :
     equal (BitVec.ofNat 256 k) (BitVec.ofNat 256 message.calldata.size) = 0 ↔
@@ -261,13 +259,6 @@ theorem equal_size {k : Nat} (hk : k < 2 ^ 256) (hdata : message.calldata.size <
     simp [e]
   · rw [ite_eq_right fun h => e ((ofNat_eq_ofNat hk hdata).mp h).symm]
     simp [e]
-
-/-- The XOR of the size of the input with a number below `2^256` is zero exactly at it. -/
-theorem xor_size {k : Nat} (hk : k < 2 ^ 256) (hdata : message.calldata.size < 2 ^ 256) :
-    bitwiseXor (BitVec.ofNat 256 k) (BitVec.ofNat 256 message.calldata.size) = 0 ↔
-      message.calldata.size = k := by
-  unfold bitwiseXor
-  rw [show (0 : U256) = 0#256 from rfl, BitVec.xor_eq_zero_iff, ofNat_eq_ofNat hk hdata, eq_comm]
 
 /-- An input of neither 2,394 nor 128 bytes reverts. -/
 theorem revert_size {S : TransactionState} {ss : Substate} {g : Nat}
@@ -405,17 +396,6 @@ theorem word_first (c : Address) {sw : U256} {sweep : ByteArray} (hs : sweep.siz
     Nat.shiftLeft_eq]
   omega
 
-/-- Two words read from 32 bytes are equal when the bytes are. -/
-theorem loadWord_eq_of_extract {X Y : ByteArray} {i j : Nat} (hX : i + 32 ≤ X.size)
-    (hY : j + 32 ≤ Y.size) (h : X.extract i (i + 32) = Y.extract j (j + 32)) :
-    loadWord X i 32 = loadWord Y j 32 := by
-  have e : bufferRead X i 32 = bufferRead Y j 32 := by
-    have := congrArg (fun b : ByteArray => b.data.toList)
-      ((read_eq_extract hX).trans (h.trans (read_eq_extract hY).symm))
-    simpa using this
-  unfold loadWord
-  rw [e]
-
 /-- The four words of input after the first, as the EIP slices them. -/
 theorem words_tail (hsize : 128 ≤ message.calldata.size) :
     [loadWord message.calldata 0 32, loadWord message.calldata 32 32,
@@ -456,6 +436,7 @@ theorem sweep_word (hsize : 130 ≤ message.calldata.size) :
   generalize EthLib.Base.ByteOrder.ofBE (bufferRead message.calldata 130 30) = b at *
   omega
 
+/-- The five words a registration stores are those of the EIP. -/
 theorem words_registration (hsize : message.calldata.size = 2394) :
     [bitwiseOr message.caller.toU256
         (bitwiseShl 240#256 (bitwiseShr 240#256 (loadWord message.calldata 128 32))),
@@ -466,6 +447,7 @@ theorem words_registration (hsize : message.calldata.size = 2394) :
   rw [validatorWords, word_first _ (by simp; omega) (sweep_word (by omega)),
     words_tail (by omega)]
 
+/-- The five words a consolidation stores are those of the EIP. -/
 theorem words_consolidation (hsize : message.calldata.size = 128) :
     [bitwiseOr message.caller.toU256 0,
       loadWord message.calldata 0 32, loadWord message.calldata 32 32,
@@ -475,23 +457,13 @@ theorem words_consolidation (hsize : message.calldata.size = 128) :
   rw [validatorWords, word_first _ (sweep := zeros 2) rfl (by decide),
     words_tail (by omega)]
 
-/-- The first 20 bytes of the word of the caller shifted up by 96 bits are its address. -/
-theorem callerBytes (c : Address) :
-    memoryReadBytes (wordBytes (bitwiseShl 96#256 c.toU256)) 0 20 = addressBytes c := by
-  rw [memoryReadBytes_eq_bufferBytes (by rw [size_wordBytes]; decide), addressBytes]
-  refine EthLib.Base.eq_of_byteAtOrZero (by simp [size_bufferBytes, size_wordBytes]) fun i => ?_
-  rw [byteAtOrZero_bufferBytes, EthLib.Base.byteAtOrZero_extract, size_wordBytes]
-  by_cases hi : i < 20
-  · rw [ite_eq_left hi, ite_eq_left (by omega), Nat.zero_add,
-      EthLib.Execution.Blocks.RequestQueue.byteAtOrZero_wordBytes_shl _ hi]
-  · rw [ite_eq_right hi, ite_eq_right (by omega)]
-
 /-- Bytes from a list then bytes from a list are the bytes of the joined list. -/
 theorem mk_append (a b : List UInt8) :
     (⟨(a ++ b).toArray⟩ : ByteArray) = ⟨a.toArray⟩ ++ ⟨b.toArray⟩ := by
   apply ByteArray.ext
   simp
 
+/-- The data of the log of a registration is that of the EIP. -/
 theorem log_registration (hsize : message.calldata.size = 2394) :
     logBytes message = validatorLog message.caller (message.calldata.extract 0 48)
       (message.calldata.extract 48 128) (message.calldata.extract 128 130) := by
@@ -500,6 +472,7 @@ theorem log_registration (hsize : message.calldata.size = 2394) :
   rw [← ByteArray.extract_eq_extract_append_extract 128 (by omega) (by omega),
     ← ByteArray.extract_eq_extract_append_extract 48 (by omega) (by omega)]
 
+/-- The data of the log of a consolidation is that of the EIP. -/
 theorem log_consolidation (hsize : message.calldata.size = 128) :
     logBytes message = validatorLog message.caller (message.calldata.extract 0 48)
       (message.calldata.extract 48 128) (zeros 2) := by
@@ -522,6 +495,7 @@ theorem loadWord_eq_zero_iff (data : ByteArray) (start : Nat) :
     EthLib.Base.ByteOrder.ofBE_eq_zero_iff, List.eq_replicate_iff]
   simp [hlen]
 
+/-- The PQ data starts with 32 zero bytes exactly when the word at byte 48 is zero. -/
 theorem consolidation_iff (hsize : 80 ≤ message.calldata.size) :
     (((message.calldata.extract 48 128).extract 0 32 == zeros 32) = true) ↔
       loadWord message.calldata 48 32 = 0 := by
@@ -539,17 +513,32 @@ theorem consolidation_iff (hsize : 80 ≤ message.calldata.size) :
 
 /-- A call from another address adds a validator request, as the EIP-8483 code does. -/
 theorem spec_add {verdict : ByteArray → Bool}
+    -- A fork with PUSH0, SHL and SHR.
     (hfork : .shapella ≤ fork)
+    -- The system address runs the system call instead.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The call may write storage and log.
     (hstatic : message.isStatic = false)
+    -- The contract exists, so its storage can be written.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    -- The verifier holds its code, and no precompile sits at its address.
     (hcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
       .ok Verifier.CODE)
     (hpre : ∀ address, message.txEnv.precompiles LEANXMSS_VERIFIER_ADDRESS = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- The call to the verifier stays within the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- CALLDATASIZE pushes the size of the input as a word.
     (hdata : message.calldata.size < 2 ^ 256)
+    -- Enough gas for the slowest path, a registration the verifier accepts.
+    -- The six storage writes take 5 * 22,100 + 25,000 = 135,500 units, times the scale:
+    -- each costs at most 22,100, and the last needs 25,000 left.
+    -- The rest is below 30,000: the head with its cold SLOAD 2,157,
+    -- the checks of the size and the PQ data 44,
+    -- the check 23,567 with the cold call and the verifier, the sweep 31,
+    -- and the enqueue without its writes at most 4,000, with its SLOAD, memory and LOG0.
     (hgas : 135500 * storageGasScale fork + 30000 ≤ gas)
+    -- GAS pushes the gas left as a word.
     (hlt : gas < 2 ^ 256) :
     SpecUnder fork (Verifies verdict) (At CODE message 0 [] .empty gas state substate returnData)
       fun evm =>

@@ -1,9 +1,13 @@
 module
 
-public import PqRegistrationsFv.Validator.Add
+public import PqRegistrationsFv.Input
 
 /-!
 # A call that adds a request to the builder queue
+
+- A request of 2,352 bytes passes the check of the proof of possession.
+- It then stores four words, logs the caller and the first 88 bytes of input, and moves the tail.
+- Every other call reverts with no output and no state change.
 -/
 
 @[expose] public section
@@ -17,7 +21,7 @@ open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage Answer
   storageOf_recordStorageRead)
 open EthLib.Execution.Blocks.RequestQueue (setSlot setSlot_congr sstore_then sload_then)
-open PqRegistrationsFv.Validator (xor_size loadWord_eq_of_extract callerBytes)
+open PqRegistrationsFv.Input (xor_size loadWord_eq_of_extract callerBytes)
 
 variable {fork : Fork} {message : Message fork} {gas : Nat} {state : TransactionState}
   {substate : Substate} {returnData : ByteArray}
@@ -27,11 +31,13 @@ abbrev logBytes (message : Message fork) : ByteArray :=
   memoryReadBytes (wordBytes (bitwiseShl 96#256 message.caller.toU256)) 0 20 ++
     ⟨(bufferRead message.calldata 0 88).toArray⟩
 
+/-- The data of the log has 108 bytes. -/
 theorem size_logBytes : (logBytes message).size = 108 := by
   simp only [logBytes, ByteArray.size_append]
   rw [size_memoryReadBytes (by rw [size_wordBytes]; decide)]
   simp [bufferRead_length]
 
+/-- From the memory of the check, the caller and the input reach memory before the log. -/
 theorem log_memory {S : TransactionState} {ss : Substate} {g : Nat} {t : U256}
     (hfork : .shapella ≤ fork) (hgas : 100 ≤ g) :
     Hoare fork (Known CODE message 280 [t] 2624 [] g S ss returnData)
@@ -48,6 +54,7 @@ theorem log_memory {S : TransactionState} {ss : Substate} {g : Nat} {t : U256}
       rw [List.mem_singleton.mp hf]; exact List.mem_cons_self⟩
   decide
 
+/-- LOG0 appends a log of the 108 bytes at the start of memory. -/
 theorem log_at {S : TransactionState} {ss : Substate} {g s : Nat} {t : U256} {bytes : ByteArray}
     {facts : List (Nat × ByteArray)} (hb : bytes.size = 108) (hs : 108 ≤ s)
     (hstatic : message.isStatic = false) (hgas : 1239 ≤ g) :
@@ -74,6 +81,7 @@ theorem log_at {S : TransactionState} {ss : Substate} {g s : Nat} {t : U256} {by
     Nat.reduceAdd, Nat.reduceMul] at hat'
   exact ⟨after, hreach, _, _, rfl, hat'⟩
 
+/-- The enqueue stores the four words, logs the request, moves the tail and stops. -/
 theorem tail {S : TransactionState} {ss : Substate} {memory : ByteArray} {g : Nat}
     (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
@@ -315,17 +323,31 @@ theorem log_builder (hsize : message.calldata.size = 2352) :
 
 /-- A call from another address adds a builder request, as the EIP-8483 code does. -/
 theorem spec_add {verdict : ByteArray → Bool}
+    -- A fork with PUSH0, SHL and SHR.
     (hfork : .shapella ≤ fork)
+    -- The system address runs the system call instead.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The call may write storage and log.
     (hstatic : message.isStatic = false)
+    -- The contract exists, so its storage can be written.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    -- The verifier holds its code, and no precompile sits at its address.
     (hcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
       .ok Verifier.CODE)
     (hpre : ∀ address, message.txEnv.precompiles LEANXMSS_VERIFIER_ADDRESS = some address →
       Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- The call to the verifier stays within the depth limit.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- CALLDATASIZE pushes the size of the input as a word.
     (hdata : message.calldata.size < 2 ^ 256)
+    -- Enough gas for the slowest path, a request the verifier accepts.
+    -- The five storage writes take 4 * 22,100 + 25,000 = 113,400 units, times the scale:
+    -- each costs at most 22,100, and the last needs 25,000 left.
+    -- The rest is below 30,000: the head with its cold SLOAD 2,157, the size check 21,
+    -- the check 23,567 with the cold call and the verifier, the jump 13,
+    -- and the enqueue without its writes at most 4,000, with its SLOAD, memory and LOG0.
     (hgas : 113400 * storageGasScale fork + 30000 ≤ gas)
+    -- GAS pushes the gas left as a word.
     (hlt : gas < 2 ^ 256) :
     SpecUnder fork (Verifies verdict) (At CODE message 0 [] .empty gas state substate returnData)
       fun evm =>
