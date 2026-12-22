@@ -159,6 +159,8 @@ An input sets the inhibitor and touches nothing else.
 
 No input takes the requests, then clears the inhibitor.
 
+It follows the EIP when the head is not past the tail, which every write of the contracts keeps.
+
 It is `process_pq_registration_requests` of the [system call][eip-8483].
 
 [eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#system-call -/
