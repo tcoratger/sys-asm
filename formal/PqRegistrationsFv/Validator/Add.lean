@@ -209,4 +209,148 @@ theorem head (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hvalue : message.val
   · omega
   · rfl
 
+/-- A call from another address with some value reverts. -/
+theorem revert_value (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hvalue : message.value ≠ 0)
+    (hfork : .shapella ≤ fork) (hgas : 100 ≤ gas) :
+    Spec fork (At CODE message 0 [] .empty gas state substate returnData) (Answer state none) := by
+  have hc' := EthLib.Execution.Blocks.SystemContract.equal_SYSTEM_ADDRESS_of_ne hcaller
+  iterate 8 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact revert_at (.refl _) hfork (by simp [STACK_LIMIT]) (by omega)
+
+/-- A call from another address with no value reverts while the queue is disabled. -/
+theorem revert_inhibitor (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hvalue : message.value = 0)
+    (hinh : storageOf state message.currentTarget 0 = INHIBITOR) (hfork : .shapella ≤ fork)
+    (hgas : 2200 ≤ gas) :
+    Spec fork (At CODE message 0 [] .empty gas state substate returnData) (Answer state none) := by
+  have hc' := EthLib.Execution.Blocks.SystemContract.equal_SYSTEM_ADDRESS_of_ne hcaller
+  iterate 9 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  have hp := EthLib.Execution.Blocks.SystemContract.sloadPrice_le (decide (U256.toBeBytes 0 ∉
+    substate.accessedStorageKeys.getD message.currentTarget ∅))
+  refine Triple.seq (sload (Nat.le_trans (by decide) hfork)
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) rfl
+    (by omega)) ?_
+  generalize (if decide (U256.toBeBytes 0 ∉
+    substate.accessedStorageKeys.getD message.currentTarget ∅) then 2100 else 100) = price at hp ⊢
+  have hne : equal
+      115792089237316195423570985008687907853269984665640564039457584007913129639935#256
+      (state.getStorage message.currentTarget (U256.toBeBytes 0)) ≠ 0 := by
+    rw [show state.getStorage message.currentTarget (U256.toBeBytes 0) = INHIBITOR from hinh]
+    decide
+  iterate 4 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact revert_at ((TransactionState.ReadsAs.refl _).recordStorageRead _ _) hfork
+    (by simp [STACK_LIMIT]) (by omega)
+
+/-- Two words of numbers below `2^256` are equal exactly when the numbers are. -/
+theorem ofNat_eq_ofNat {k n : Nat} (hk : k < 2 ^ 256) (hn : n < 2 ^ 256) :
+    BitVec.ofNat 256 k = BitVec.ofNat 256 n ↔ k = n := by
+  constructor
+  · intro e
+    have := congrArg BitVec.toNat e
+    simpa [Nat.mod_eq_of_lt hn, Nat.mod_eq_of_lt hk] using this
+  · rintro rfl
+    rfl
+
+/-- The comparison of the size of the input with a number below `2^256`. -/
+theorem equal_size {k : Nat} (hk : k < 2 ^ 256) (hdata : message.calldata.size < 2 ^ 256) :
+    equal (BitVec.ofNat 256 k) (BitVec.ofNat 256 message.calldata.size) = 0 ↔
+      message.calldata.size ≠ k := by
+  unfold equal
+  by_cases e : message.calldata.size = k
+  · rw [ite_eq_left (by rw [e])]
+    simp [e]
+  · rw [ite_eq_right fun h => e ((ofNat_eq_ofNat hk hdata).mp h).symm]
+    simp [e]
+
+/-- The XOR of the size of the input with a number below `2^256` is zero exactly at it. -/
+theorem xor_size {k : Nat} (hk : k < 2 ^ 256) (hdata : message.calldata.size < 2 ^ 256) :
+    bitwiseXor (BitVec.ofNat 256 k) (BitVec.ofNat 256 message.calldata.size) = 0 ↔
+      message.calldata.size = k := by
+  unfold bitwiseXor
+  rw [show (0 : U256) = 0#256 from rfl, BitVec.xor_eq_zero_iff, ofNat_eq_ofNat hk hdata, eq_comm]
+
+/-- An input of neither 2,394 nor 128 bytes reverts. -/
+theorem revert_size {S : TransactionState} {ss : Substate} {g : Nat}
+    (hreads : TransactionState.ReadsAs S state) (hfork : .shapella ≤ fork)
+    (hdata : message.calldata.size < 2 ^ 256) (h2394 : message.calldata.size ≠ 2394)
+    (h128 : message.calldata.size ≠ 128) (hgas : 100 ≤ g) :
+    Spec fork (At CODE message 72 [] .empty g S ss returnData) (Answer state none) := by
+  have h1 := (equal_size (by decide) hdata).mpr h2394
+  have h2 : bitwiseXor 128#256 (BitVec.ofNat 256 message.calldata.size) ≠ 0 :=
+    fun e => h128 ((xor_size (by decide) hdata).mp e)
+  iterate 10 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact revert_at hreads hfork (by simp [STACK_LIMIT]) (by omega)
+
+/-- A consolidation whose PQ data does not start with 32 zero bytes reverts. -/
+theorem revert_consolidation {S : TransactionState} {ss : Substate} {g : Nat}
+    (hreads : TransactionState.ReadsAs S state) (hfork : .shapella ≤ fork)
+    (hsize : message.calldata.size = 128) (hword : loadWord message.calldata 48 32 ≠ 0)
+    (hgas : 100 ≤ g) :
+    Spec fork (At CODE message 72 [] .empty g S ss returnData) (Answer state none) := by
+  have hdata : message.calldata.size < 2 ^ 256 := by omega
+  have h1 := (equal_size (k := 2394) (by decide) hdata).mpr (by omega)
+  have h2 := (xor_size (k := 128) (by decide) hdata).mpr hsize
+  iterate 14 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact revert_at hreads hfork (by simp [STACK_LIMIT]) (by omega)
+
+/-- A consolidation whose PQ data starts with 32 zero bytes reaches the enqueue with no sweep. -/
+theorem to_enqueue {S : TransactionState} {ss : Substate} {g : Nat} {Q : Evm fork Nat → Prop}
+    (hfork : .shapella ≤ fork)
+    (hsize : message.calldata.size = 128) (hword : loadWord message.calldata 48 32 = 0)
+    (hgas : 100 ≤ g)
+    (next : Spec fork (At CODE message 275 [0] .empty (g - 74) S ss returnData) Q) :
+    Spec fork (At CODE message 72 [] .empty g S ss returnData) Q := by
+  have hdata : message.calldata.size < 2 ^ 256 := by omega
+  have h1 := (equal_size (k := 2394) (by decide) hdata).mpr (by omega)
+  have h2 := (xor_size (k := 128) (by decide) hdata).mpr hsize
+  iterate 17 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact next
+
+/-- A registration whose PQ data does not start with 32 zero bytes reaches the check. -/
+theorem to_check {S : TransactionState} {ss : Substate} {g : Nat}
+    (hsize : message.calldata.size = 2394) (hword : loadWord message.calldata 48 32 ≠ 0)
+    (hgas : 100 ≤ g) :
+    Hoare fork (At CODE message 72 [] .empty g S ss returnData)
+      (At CODE message 109 [] .empty (g - 44) S ss returnData) := by
+  have hdata : message.calldata.size < 2 ^ 256 := by omega
+  have h1 : equal 2394#256 (BitVec.ofNat 256 message.calldata.size) ≠ 0 := by
+    rw [hsize]
+    decide
+  have h2 : isZero (loadWord message.calldata 48 32) = 0 := ite_eq_right hword
+  iterate 11 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact Triple.of_imp fun _ h => h
+
+/-- A registration whose PQ data starts with 32 zero bytes reverts. -/
+theorem revert_registration {S : TransactionState} {ss : Substate} {g : Nat}
+    (hreads : TransactionState.ReadsAs S state) (hfork : .shapella ≤ fork)
+    (hsize : message.calldata.size = 2394) (hword : loadWord message.calldata 48 32 = 0)
+    (hgas : 100 ≤ g) :
+    Spec fork (At CODE message 72 [] .empty g S ss returnData) (Answer state none) := by
+  have h1 : equal 2394#256 (BitVec.ofNat 256 message.calldata.size) ≠ 0 := by
+    rw [hsize]
+    decide
+  have h2 : isZero (loadWord message.calldata 48 32) ≠ 0 := by
+    rw [hword]
+    decide
+  iterate 11 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact revert_at hreads hfork (by simp [STACK_LIMIT]) (by omega)
+
+/-- A check that fails reverts. -/
+theorem revert_check {S : TransactionState} {ss : Substate} {g : Nat} {memory : ByteArray}
+    {err : U256} (hreads : TransactionState.ReadsAs S state) (hfork : .shapella ≤ fork)
+    (herr : err ≠ 0) (hgas : 100 ≤ g) :
+    Spec fork (At CODE message 262 [err] memory g S ss returnData) (Answer state none) := by
+  iterate 2 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact revert_at hreads hfork (by simp [STACK_LIMIT]) (by omega)
+
+/-- A check that passes reads the sweep threshold and reaches the enqueue. -/
+theorem check_passes {S : TransactionState} {ss : Substate} {g : Nat} {memory : ByteArray}
+    {err : U256} {Q : Evm fork Nat → Prop} (hfork : .shapella ≤ fork) (herr : err = 0)
+    (hgas : 100 ≤ g)
+    (next : Spec fork (At CODE message 275
+      [bitwiseShl 240#256 (bitwiseShr 240#256 (loadWord message.calldata 128 32))] memory
+      (g - 31) S ss returnData) Q) :
+    Spec fork (At CODE message 262 [err] memory g S ss returnData) Q := by
+  iterate 8 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact next
+
 end PqRegistrationsFv.Validator
