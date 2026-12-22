@@ -2,6 +2,13 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueTail
 
+/-!
+# Shared steps of the dequeue loops
+
+- MSTORE and MSTORE8 steps whose growth of memory is bounded by a fixed number of words.
+- The loop over the requests, with the logs kept.
+-/
+
 @[expose] public section
 
 namespace PqRegistrationsFv
@@ -10,6 +17,7 @@ open EthLib.Base (Fork U256)
 open EthLib.Execution.Evm
 open EthLib.Execution.Evm.Logic
 
+/-- Growing memory by at most `d` words, below `W` words, costs at most this. -/
 theorem memoryGasCost_grow {s s' W d : Nat} (hmod : s % 32 = 0) (hmod' : s' % 32 = 0)
     (hle : s ≤ s') (hd : s' ≤ s + 32 * d) (hW : s' ≤ 32 * W) :
     memoryGasCost s' ≤ memoryGasCost s + (3 * d + 2 * W * d / 512 + 1) := by
@@ -36,10 +44,12 @@ theorem memoryGasCost_grow {s s' W d : Nat} (hmod : s % 32 = 0) (hmod' : s' % 32
   generalize 2 * W * d = C at h2 ⊢
   omega
 
+/-- The size rounded up to whole words. -/
 theorem ceil32_eq (x : Nat) : ceil32 x = (x + 31) / 32 * 32 := by
   unfold ceil32 wordCount Nat.ceilDiv WORD_BYTES
   omega
 
+/-- The price of a growth of at most `d` words, below `W` words. -/
 theorem extendMemory_cost_wide {size d W : Nat} {start length : U256} (hmod : size % 32 = 0)
     (hd : start.toNat + length.toNat ≤ size + 32 * d)
     (hW : start.toNat + length.toNat ≤ 32 * W) :
@@ -65,6 +75,7 @@ variable {fork : Fork} {message : Message fork} {returnData : ByteArray}
 
 open EthLib.Execution.State (TransactionState)
 
+/-- An MSTORE that grows memory by at most `d` words, below `W` words. -/
 theorem mstore_wide {code : ByteArray} {pc t d W : Nat} {start value : U256}
     {rest : List U256} {M : ByteArray} {gas : Nat} {S : TransactionState} {ss : Substate}
     {Q : Evm fork Nat → Prop}
@@ -79,10 +90,12 @@ theorem mstore_wide {code : ByteArray} {pc t d W : Nat} {start value : U256}
       Spec fork (At code message (pc + 1) rest M' g' S ss returnData) Q) :
     Spec fork (At code message pc (start :: value :: rest) M gas S ss returnData) Q := by
   have h32 : (32 : U256).toNat = 32 := rfl
-  have hcost := extendMemory_cost_wide (size := M.size) (d := d) (W := W) (start := start) (length := 32) hmod
+  have hcost := extendMemory_cost_wide (size := M.size) (d := d) (W := W) (start := start)
+    (length := 32) hmod
     (by omega) (by omega)
   refine Triple.seq (mstore hlt hbyte (by omega)) ?_
-  have hsz := size_memoryExtend_extendMemory (memory := M) (start := start) (length := 32) hmod
+  have hsz := size_memoryExtend_extendMemory (memory := M) (start := start)
+    (length := 32) hmod
     (by decide)
   rw [size_memoryExtend] at hsz
   have hl := le_ceil32 (start.toNat + (32 : U256).toNat)
@@ -99,6 +112,7 @@ theorem mstore_wide {code : ByteArray} {pc t d W : Nat} {start value : U256}
   have := ceil32_mod (start.toNat + (32 : U256).toNat)
   omega
 
+/-- An MSTORE8 that grows memory by at most `d` words, below `W` words. -/
 theorem mstore8_wide {code : ByteArray} {pc t d W : Nat} {start value : U256}
     {rest : List U256} {M : ByteArray} {gas : Nat} {S : TransactionState} {ss : Substate}
     {Q : Evm fork Nat → Prop}
@@ -113,10 +127,12 @@ theorem mstore8_wide {code : ByteArray} {pc t d W : Nat} {start value : U256}
       Spec fork (At code message (pc + 1) rest M' g' S ss returnData) Q) :
     Spec fork (At code message pc (start :: value :: rest) M gas S ss returnData) Q := by
   have h1 : (1 : U256).toNat = 1 := rfl
-  have hcost := extendMemory_cost_wide (size := M.size) (d := d) (W := W) (start := start) (length := 1) hmod
+  have hcost := extendMemory_cost_wide (size := M.size) (d := d) (W := W) (start := start)
+    (length := 1) hmod
     (by omega) (by omega)
   refine Triple.seq (mstore8 hlt hbyte (by omega)) ?_
-  have hsz := size_memoryExtend_extendMemory (memory := M) (start := start) (length := 1) hmod
+  have hsz := size_memoryExtend_extendMemory (memory := M) (start := start)
+    (length := 1) hmod
     (by decide)
   rw [size_memoryExtend] at hsz
   have hl := le_ceil32 (start.toNat + (1 : U256).toNat)
@@ -135,11 +151,13 @@ theorem mstore8_wide {code : ByteArray} {pc t d W : Nat} {start value : U256}
 
 end Writes
 
+/-- A write that misses a range keeps what memory holds there. -/
 theorem holds_keep {M bytes value : ByteArray} {s t e : Nat} (h : Holds M s bytes)
     (hfit : t + value.size ≤ M.size + e) (hd : s + bytes.size ≤ t ∨ t + value.size ≤ s) :
     Holds (memoryWrite (memoryExtend M e) t value) s bytes :=
   (h.memoryExtend e).memoryWrite_of_disjoint (by rw [size_memoryExtend]; exact hfit) hd
 
+/-- An MSTORE of a word shifted left by 96 bits holds its last 20 bytes. -/
 theorem holds_address {M : ByteArray} {v : U256} {off e : Nat} (hfit : off + 32 ≤ M.size + e) :
     Holds (memoryWrite (memoryExtend M e) off (wordBytes (bitwiseShl 96#256 v))) off
       ((wordBytes v).extract 12 32) := by
@@ -163,6 +181,7 @@ open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage)
 open EthLib.Execution.Blocks.RequestQueue (deqGas)
 
+/-- The loop of a dequeue writes one record per run, and adds no log. -/
 theorem deq_loop
     {fork : Fork} {code : ByteArray} {message : Message fork} {returnData : ByteArray}
     {head exit c : Nat} {read : U256 → U256} {r2 tail : U256} {Q : Evm fork Nat → Prop}
