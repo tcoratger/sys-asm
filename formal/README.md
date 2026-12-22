@@ -51,8 +51,13 @@ Each theorem holds for both contracts, from Shapella on, with the rules of the f
 - it keeps the state and the substate, and uses at most 19,847 gas.
 
 The verdict is a parameter of every theorem, so the result holds for any scheme the verifier implements.
-The proof of the vendored verifier, `answers` in [ethereum/lean-xmss PR 64](https://github.com/ethereum/lean-xmss/pull/64), shows this answer for `bytecode/lean-xmss/leanxmss.hex`.
-This folder does not import that proof.
+For the vendored verifier, the verdict is: decode the calldata as lean-xmss does, then accept by the leanXMSS scheme.
+The proof of that verifier, `answers` in [ethereum/lean-xmss PR 64](https://github.com/ethereum/lean-xmss/pull/64), shows this answer for the same 780 bytes.
+
+No build checks the two together yet:
+
+- lean-xmss PR 64 pins EthLib `9a8d489`, and this folder pins `7a0893a`, whose EVM differs;
+- the step from the calldata the contract builds to the decoder of lean-xmss is not written as a theorem.
 
 ## Limits
 
@@ -60,6 +65,9 @@ This folder does not import that proof.
 - **Chain id.** EthLib holds the chain id as a 64-bit number, so the proof says nothing about a chain id of `2^64` or more.
 - **State gas meter.** `spec_add` uses EthLib's single gas counter; only the system call is proved under EIP-8037.
 - **Message level.** `spec_add` is a statement about the frame of the call, not about a whole transaction.
+- **Excluded calls.** `spec_add` assumes a non-static call, code at the verifier address, no precompile there, a depth below 1,024 and enough gas.
+  The EIP makes the excluded cases revert; the proof does not cover them.
+- **Gas used.** On success, `spec_add` fixes the storage, the output and the logs, not the gas left, the accessed addresses or the refunds.
 - **Deployment.** The proof covers what the initcode returns, not the deposit of the code.
 - **Words.** The EIP computes slots with unbounded integers and the code with 256-bit words.
   They agree while the queue holds fewer than about `2^254` requests.
