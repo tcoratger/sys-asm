@@ -37,6 +37,22 @@ It is `LEANXMSS_VERIFIER_ADDRESS` of the [shared constants][eip-8483].
 def LEANXMSS_VERIFIER_ADDRESS : Address :=
   EthLib.Base.Address.ofNat 0xF6CC809047689a1aDf3cee4F53D6F1aA980c8483
 
+/-- The address of the validator contract, `0x49712d0f0EB49256e45299F9b50F1Df6080A8483`.
+
+It is `VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` of [EIP-8483][eip-8483].
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#validators -/
+def VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
+  EthLib.Base.Address.ofNat 0x49712d0f0EB49256e45299F9b50F1Df6080A8483
+
+/-- The address of the builder contract, `0x6314E499445033fc9Cd5facdde35275e550B8483`.
+
+It is `BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` of [EIP-8483][eip-8483].
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#builders -/
+def BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
+  EthLib.Base.Address.ofNat 0x6314E499445033fc9Cd5facdde35275e550B8483
+
 /-- The most requests that a block takes from either queue, 1,024.
 
 It is `MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK`, and the builder maximum, of
