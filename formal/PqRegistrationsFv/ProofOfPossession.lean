@@ -577,4 +577,54 @@ theorem pop_check {verdict : ByteArray → Bool} (h : Relocated code o POP_BLOCK
   unfold POP_COST CALL_COST VERIFIER_GAS
   omega
 
+/-! ## The calldata of the EIP -/
+
+/-- A read inside the input is a slice of the input. -/
+theorem read_eq_extract {data : ByteArray} {start size : Nat} (h : start + size ≤ data.size) :
+    (⟨(bufferRead data start size).toArray⟩ : ByteArray) = data.extract start (start + size) := by
+  rw [← bufferBytes_eq]
+  refine EthLib.Base.eq_of_byteAtOrZero (by simp [size_bufferBytes]; omega) fun j => ?_
+  rw [byteAtOrZero_bufferBytes, EthLib.Base.byteAtOrZero_extract]
+  by_cases hj : j < size
+  · simp [hj, show start + j < min (start + size) data.size by omega]
+  · simp [hj, show ¬start + j < min (start + size) data.size by omega]
+
+/-- The message that the check hashes is the message of the EIP, from the key in the input. -/
+theorem popHash_eq (hsize : 88 ≤ message.calldata.size) :
+    wordBytes (popHash domain message) ++ zeros 8 =
+      popMessage domain (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
+        (message.calldata.extract 0 48) (popKey message) := by
+  have hread : (⟨(bufferRead message.calldata 0 88).toArray⟩ : ByteArray) =
+      message.calldata.extract 0 48 ++ popKey message := by
+    rw [popKey, read_eq_extract hsize, read_eq_extract (by omega),
+      ByteArray.extract_append_extract]
+    rfl
+  rw [popMessage, popHash, hread]
+  simp only [ByteArray.append_assoc]
+
+/-- The validator check calls the verifier on the calldata of the EIP. -/
+theorem pop_calldata_validator (hsize : message.calldata.size = 2394) :
+    verifyCalldata (popKey message) (wordBytes (popHash domain message) ++ zeros 8)
+        (popSig message 130) =
+      verifyCalldata ((message.calldata.extract 48 128).extract 0 40)
+        (popMessage domain (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
+          (message.calldata.extract 0 48) ((message.calldata.extract 48 128).extract 0 40))
+        (message.calldata.extract 130 2394) := by
+  have hkey : popKey message = (message.calldata.extract 48 128).extract 0 40 := by
+    rw [popKey, read_eq_extract (by omega), ByteArray.extract_extract]
+    rfl
+  rw [popHash_eq (by omega), hkey, popSig, read_eq_extract (by omega)]
+
+/-- The builder check calls the verifier on the calldata of the EIP. -/
+theorem pop_calldata_builder (hsize : message.calldata.size = 2352) :
+    verifyCalldata (popKey message) (wordBytes (popHash domain message) ++ zeros 8)
+        (popSig message 88) =
+      verifyCalldata (message.calldata.extract 48 88)
+        (popMessage domain (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
+          (message.calldata.extract 0 48) (message.calldata.extract 48 88))
+        (message.calldata.extract 88 2352) := by
+  have hkey : popKey message = message.calldata.extract 48 88 := by
+    rw [popKey, read_eq_extract (by omega)]
+  rw [popHash_eq (by omega), hkey, popSig, read_eq_extract (by omega)]
+
 end PqRegistrationsFv
