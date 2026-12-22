@@ -7,7 +7,7 @@ public import PqRegistrationsFv.Input
 
 - A request of 2,352 bytes passes the check of the proof of possession.
 - It then stores four words, logs the caller and the first 88 bytes of input, and moves the tail.
-- Every other call reverts with no output and no state change.
+- Under the hypotheses of the theorem, every other call reverts with no output and no write.
 -/
 
 @[expose] public section
@@ -321,7 +321,9 @@ theorem log_builder (hsize : message.calldata.size = 2352) :
 
 /-! ## The call -/
 
-/-- A call from another address adds a builder request, as the EIP-8483 code does. -/
+/-- A call from another address does what the EIP's add function says.
+
+It assumes that every call to the verifier code answers as the verdict says. -/
 theorem spec_add {verdict : ByteArray → Bool}
     -- A fork with PUSH0, SHL and SHR.
     (hfork : .shapella ≤ fork)
@@ -342,7 +344,7 @@ theorem spec_add {verdict : ByteArray → Bool}
     (hdata : message.calldata.size < 2 ^ 256)
     -- Enough gas for the slowest path, a request the verifier accepts.
     -- The five storage writes take 4 * 22,100 + 25,000 = 113,400 units, times the scale:
-    -- each costs at most 22,100, and the last needs 25,000 left.
+    -- each costs at most 22,100, and EthLib's rule for the last write asks 25,000 left.
     -- The rest is below 30,000: the head with its cold SLOAD 2,157, the size check 21,
     -- the check 23,567 with the cold call and the verifier, the jump 13,
     -- and the enqueue without its writes at most 4,000, with its SLOAD, memory and LOG0.

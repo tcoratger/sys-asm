@@ -8,7 +8,7 @@ public import PqRegistrationsFv.Spec
 
 - A registration passes the check of the proof of possession, then stores five words and logs.
 - A consolidation skips the check, and stores its words with a zero sweep threshold.
-- Every other call reverts with no output and no state change.
+- Under the hypotheses of the theorem, every other call reverts with no output and no write.
 -/
 
 @[expose] public section
@@ -511,7 +511,9 @@ theorem consolidation_iff (hsize : 80 ≤ message.calldata.size) :
 
 /-! ## The call -/
 
-/-- A call from another address adds a validator request, as the EIP-8483 code does. -/
+/-- A call from another address does what the EIP's add function says.
+
+It assumes that every call to the verifier code answers as the verdict says. -/
 theorem spec_add {verdict : ByteArray → Bool}
     -- A fork with PUSH0, SHL and SHR.
     (hfork : .shapella ≤ fork)
@@ -532,7 +534,7 @@ theorem spec_add {verdict : ByteArray → Bool}
     (hdata : message.calldata.size < 2 ^ 256)
     -- Enough gas for the slowest path, a registration the verifier accepts.
     -- The six storage writes take 5 * 22,100 + 25,000 = 135,500 units, times the scale:
-    -- each costs at most 22,100, and the last needs 25,000 left.
+    -- each costs at most 22,100, and EthLib's rule for the last write asks 25,000 left.
     -- The rest is below 30,000: the head with its cold SLOAD 2,157,
     -- the checks of the size and the PQ data 44,
     -- the check 23,567 with the cold call and the verifier, the sweep 31,
