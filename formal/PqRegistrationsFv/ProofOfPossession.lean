@@ -5,6 +5,7 @@ public import PqRegistrationsFv.Layout
 public import EthLib.Execution.Proofs.Evm.Logic.Relocated
 public import EthLib.Execution.Proofs.Evm.Logic.Route
 public import EthLib.Execution.Proofs.Evm.Logic.FailsOn
+public import EthLib.Execution.Proofs.Evm.Logic.CallMeter
 
 /-!
 # The check of the proof of possession
@@ -314,5 +315,183 @@ theorem pop_sig (h : Relocated code o POP_BLOCK POP_FIXED 0 0) {m : U256}
   exact (hk.readFacts (start := 0) (length := 2592) (by pop_read)).mono fun f hf => by
     rw [List.mem_singleton.mp hf]
     exact List.mem_cons_self
+
+/-- Zero bytes then zero bytes are zero bytes. -/
+theorem zeros_append (a b : Nat) : zeros a ++ zeros b = zeros (a + b) := by
+  apply ByteArray.ext
+  simp [zeros, Array.replicate_append_replicate]
+
+/-- Zero bytes then zero bytes, before more bytes. -/
+theorem zeros_append_assoc (a b : Nat) (rest : ByteArray) :
+    zeros a ++ (zeros b ++ rest) = zeros (a + b) ++ rest := by
+  rw [← ByteArray.append_assoc, zeros_append]
+
+/-- The selector that the check writes is the selector of `verify(bytes,bytes,bytes)`. -/
+theorem selector_eq :
+    memoryReadBytes (wordBytes (BitVec.ofNat 256 (0xde8f50a1 * 2 ^ 224))) 0 4 = VERIFY_SELECTOR := by
+  decide +kernel
+
+/-- The bytes that the check writes, with four zero bytes more, are the ABI calldata of `verify`. -/
+theorem callBytes_append {pk sig : ByteArray} (hpk : pk.size = 40) (hsig : sig.size = 2264)
+    (m : U256) :
+    callBytes pk m sig ++ zeros 4 = verifyCalldata pk (wordBytes m ++ zeros 8) sig := by
+  simp only [callBytes, verifyCalldata, abiBytes, hpk, hsig, ByteArray.size_append, size_wordBytes,
+    size_zeros, selector_eq, ByteArray.append_assoc, zeros_append, zeros_append_assoc,
+    Nat.reduceAdd, Nat.reduceMod, Nat.reduceSub]
+
+/-! ## The call -/
+
+/-- The address word that the check pushes is the address of the verifier. -/
+theorem toAddressMasked_verifier :
+    EthLib.Base.toAddressMasked 1408972281111343184203052841954552627050088006787#256 =
+      LEANXMSS_VERIFIER_ADDRESS := by
+  decide +kernel
+
+/-- The calldata of the call, from memory that holds the bytes of the check, grown by 32. -/
+theorem calldata_of_callBytes {memory pk sig : ByteArray} {m : U256} (hpk : pk.size = 40)
+    (hsig : sig.size = 2264) (hsize : memory.size = 2592)
+    (hold : Holds memory 0 (callBytes pk m sig)) :
+    memoryReadBytes (memoryExtend memory 32) 0 2596 =
+      verifyCalldata pk (wordBytes m ++ zeros 8) sig := by
+  have hcs : (callBytes pk m sig).size = 2592 := by
+    simp only [callBytes, ByteArray.size_append, size_wordBytes, size_zeros, hpk, hsig]
+    rw [size_memoryReadBytes (by rw [size_wordBytes]; decide)]
+  have hz := holds_memoryExtend_zeros memory 32
+  rw [hsize, show zeros 32 = zeros 4 ++ zeros 28 by rw [zeros_append], ← hcs,
+    ← Nat.zero_add (callBytes pk m sig).size] at hz
+  have hall := (hold.memoryExtend 32).append hz.left
+  rw [← callBytes_append hpk hsig, ← hall.2]
+  simp [hcs]
+
+/-- A call to an account pays at most 3,000 for the access, the cold price from Glamsterdam. -/
+theorem callBaseCost_le (fork : Fork) (cold : Bool) : callBaseCost fork cold ≤ 3000 := by
+  unfold callBaseCost accountAccessCost
+  split
+  · split
+    · split <;> decide
+    · decide
+  · split <;> decide
+
+/-- The call that forwards all its gas gives the verifier its gas, and costs at most its own. -/
+theorem callGas_bounds {fork : Fork} (hfork : .shapella ≤ fork) {extra : Nat} (hextra : extra ≤ 3000)
+    (hgas : 3004 + 20163 ≤ gas) :
+    VERIFIER_GAS ≤ (messageCallGas fork 0 gas gas 4 extra).subCall ∧
+      (messageCallGas fork 0 gas gas 4 extra).cost + 4 ≤ gas ∧
+      (messageCallGas fork 0 gas gas 4 extra).cost =
+        (messageCallGas fork 0 gas gas 4 extra).subCall + extra := by
+  have htw : fork ≥ .tangerineWhistle := Nat.le_trans (by decide) hfork
+  simp only [messageCallGas, messageCallGasUsing, maxMessageCallGas, VERIFIER_GAS,
+    ite_eq_left (And.intro htw (show extra + 4 ≤ gas by omega)), ite_true, Nat.add_zero,
+    and_true]
+  rw [Nat.min_def]
+  split <;> omega
+
+/-- The most gas that the call costs the frame: the access, the growth of memory, the verifier. -/
+def CALL_COST : Nat := 3004 + VERIFIER_GAS
+
+/-- The word that the verifier answers to the calldata of the check. -/
+abbrev verdictWord (verdict : ByteArray → Bool) (pk : ByteArray) (m : U256) (sig : ByteArray) :
+    U256 :=
+  if verdict (verifyCalldata pk (wordBytes m ++ zeros 8) sig) then 1 else 0
+
+/-- The memory that the call starts from: 2,592 bytes that begin with the bytes of the check. -/
+abbrev CallMemory (pk : ByteArray) (m : U256) (sig : ByteArray) : Type :=
+  { memory : ByteArray // memory.size = 2592 ∧ Holds memory 0 (callBytes pk m sig) }
+
+/-- The check calls the verifier, which answers its verdict on the calldata of the check. -/
+theorem pop_call {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U256}
+    (h : Relocated code o POP_BLOCK POP_FIXED 0 0) (hfork : .shapella ≤ fork)
+    (hpk : pk.size = 40) (hsz : sig.size = 2264)
+    (hcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
+      .ok Verifier.CODE)
+    (hpre : ∀ address, message.txEnv.precompiles LEANXMSS_VERIFIER_ADDRESS = some address →
+      Precompiles.isPrecompile fork address.toU256.toNat = false)
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    (hgas : 3004 + 20163 ≤ gas) (hlt : gas < 2 ^ 256) :
+    HoareUnder fork (Verifies verdict)
+      (Known code message (o + 140) (callStack gas) 2592 [(0, callBytes pk m sig)] gas state
+        substate returnData)
+      fun evm => ∃ g ss, gas ≤ g + CALL_COST ∧ ss.logs = substate.logs ∧
+        Known code message (o + 141) [1] 2624 [(0, wordBytes (verdictWord verdict pk m sig))] g
+          ((state.recordAccountRead LEANXMSS_VERIFIER_ADDRESS).recordAccountRead
+            message.currentTarget) ss (wordBytes (verdictWord verdict pk m sig)) evm := by
+  refine HoareUnder.of_exists
+    (R := fun (x : CallMemory pk m sig) evm =>
+      Known code message (o + 140) (callStack gas) 2592 [(0, callBytes pk m sig)] gas state
+        substate returnData evm ∧ evm.memory = x.1)
+    (fun evm hk => ⟨⟨evm.memory, hk.2.1, hk.2.2.2 _ List.mem_cons_self⟩, hk, rfl⟩)
+    fun ⟨memory, hsize, hold⟩ => ?_
+  have hext : extendMemory memory.size [(0, 2596), (0, 32)] = ⟨4, 32⟩ := by
+    rw [hsize]
+    decide
+  have hbase := callBaseCost_le fork
+    (decide (EthLib.Base.toAddressMasked 1408972281111343184203052841954552627050088006787#256 ∉
+      substate.accessedAddresses))
+  have hroute := callKindRoute (kind := .staticcall) (route := none)
+    (asked := BitVec.ofNat 256 gas) (byte := 0xfa) (op := .staticcall)
+    (to := 1408972281111343184203052841954552627050088006787#256) (inputStart := 0)
+    (inputSize := 2596) (outputStart := 0) (outputSize := 32) (memory := memory) (gas := gas)
+    (state := state) (substate := substate) (callee := Verifies verdict) (rest := [])
+    (returnData := returnData) (code := code) (pc := o + 140) (message := message)
+    (Nat.le_trans (by decide) hfork) (h.lt (by simp [POP_BLOCK, NatCode.size_ofNat]))
+    (by evm_codeR h [POP_BLOCK, POP_NUMBER, POP_FIXED])
+    (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_staticcall
+    (messageInstruction_staticcall (Nat.le_trans (by decide) hfork))
+    (by rw [toAddressMasked_verifier]; exact hcode) (fun _ => by decide +kernel) hdepth
+    (by rw [hext]; simp only [routeCost]; omega)
+  refine hroute.toUnder.consequence (fun evm hp => by
+    have hm : evm.memory = memory := hp.2
+    rw [← hm]; exact hp.1.1) ?_
+  rintro after ⟨caller, msg, child, ⟨s1, s2, m1, -, m2, m3, mt, mca, mc, -, md, m5, -, m6, m7,
+    mb, mtx⟩, hcallee, -, hat⟩
+  simp only [hext, toAddressMasked_verifier, routeCost, routeState, routeSub, routeAddr, routeCode,
+    Nat.add_zero, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt] at s1 s2 m1 mca mc md m5 hat hbase
+  generalize callBaseCost fork _ = extra at hbase m1 hat
+  obtain ⟨hsub, hcost, hcs⟩ := callGas_bounds hfork hbase hgas
+  -- The message runs the code of the verifier, which is no precompile.
+  have hp : precompileAddress fork msg = none := by
+    unfold precompileAddress
+    rw [mca, mtx]
+    simp only [Option.bind_some]
+    cases hq : message.txEnv.precompiles LEANXMSS_VERIFIER_ADDRESS with
+    | none => rfl
+    | some address => simp [hpre address hq]
+  obtain ⟨stopped, ⟨herr, hout, hst, hss, hsg⟩, hchild⟩ := hcallee mc (by simp [mt])
+    (by simp [m5]) hp ⟨by simp [m5], by rw [m1]; exact hsub, pk, wordBytes m ++ zeros 8, sig, hpk,
+      by simp [size_wordBytes], hsz, by rw [md]; exact calldata_of_callBytes hpk hsz hsize hold⟩
+  -- The verifier stops with no error, so the frame that ends the message is its stopped frame.
+  have hc : child = stopped := by
+    rw [hchild]
+    simp [rollbackOnError, herr]
+  subst hc
+  have hcd : msg.calldata = verifyCalldata pk (wordBytes m ++ zeros 8) sig := by
+    rw [md]
+    exact calldata_of_callBytes hpk hsz hsize hold
+  rw [hcd] at hout
+  -- The output range takes the 32 bytes of the word.
+  have hw : (wordBytes (verdictWord verdict pk m sig)).extract 0 32 =
+      wordBytes (verdictWord verdict pk m sig) := by
+    rw [← size_wordBytes (verdictWord verdict pk m sig)]
+    exact ByteArray.extract_zero_size
+  simp only [herr, hout, Option.isNone_none, ite_true, size_wordBytes, BitVec.reduceToNat,
+    Nat.min_self] at hat
+  rw [hw] at hat
+  -- The caller goes on with the state and the logs of the verifier, which are its own.
+  have hS : (incorporateChild fork caller child).state =
+      (state.recordAccountRead LEANXMSS_VERIFIER_ADDRESS).recordAccountRead
+        message.currentTarget := by
+    simp [incorporateChild, herr, hst, s1]
+  have hL : (incorporateChild fork caller child).substate.logs = substate.logs := by
+    simp [incorporateChild, herr, hss, s2, Substate.child, Substate.empty]
+  rw [hS] at hat
+  refine ⟨gas - ((messageCallGas fork 0 gas gas 4 extra).cost + 4) + child.gas, _, ?_, hL, ?_⟩
+  · unfold CALL_COST
+    omega
+  · have hk := known_of_write (facts := [(0, callBytes pk m sig)])
+      (ranges := [(0, 2596), (0, 32)]) (start := 0) (length := 32) (size := memory.size)
+      (by decide) (size_wordBytes _) (by simp) rfl (by rw [hsize]) 
+      (fun f hf => by rw [List.mem_singleton.mp hf]; exact hold) (by rw [hext]; exact hat)
+    rw [hext, hsize] at hk
+    exact hk.mono fun f hf => by rw [List.mem_singleton.mp hf]; exact List.mem_cons_self
 
 end PqRegistrationsFv
