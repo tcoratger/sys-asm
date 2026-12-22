@@ -1,0 +1,77 @@
+# Lean 4 proof of the EIP-8483 registration contracts
+
+This folder proves that the bytecode of the two EIP-8483 pre-registration contracts does what the EIP says.
+The proof covers the bytes in `bytecode/pq_validator_registrations/` and `bytecode/pq_builder_registrations/`: 547 and 477 runtime bytes, and their initcodes.
+So geas is not trusted.
+
+The result rests on:
+
+- the Lean kernel, which checks every proof;
+- the EVM semantics and the program logic of [EthLib](https://github.com/ethereum/EthLib), pinned in `lakefile.lean`;
+- [`PqRegistrationsFv/Spec.lean`](PqRegistrationsFv/Spec.lean), which writes the EIP's text and pseudocode as Lean;
+- [`PqRegistrationsFv/Verifier.lean`](PqRegistrationsFv/Verifier.lean), the one assumption on the leanXMSS verifier at `0xF6CC…8483`.
+
+The EIP is read at commit [`abd1963`](https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md) of its pull request.
+
+## Files to review
+
+- [`Spec.lean`](PqRegistrationsFv/Spec.lean): the constants, the queue, the records, the logs, the calldata of the check of the proof of possession, and the answer of a call.
+- [`Verifier.lean`](PqRegistrationsFv/Verifier.lean): what the verifier answers on a call of the contract.
+- `Validator/Add.lean`, `Builder/Add.lean`, `Validator/SystemCall.lean`, `Builder/SystemCall.lean`, `Constructor.lean` and `Bounded.lean`: the theorems.
+
+The other files are the proof.
+[`Checks/Statements.lean`](Checks/Statements.lean) pins the statements and the definitions they use, so an edit to any of them fails the build.
+[`Checks/Axioms.lean`](Checks/Axioms.lean) pins their axioms: `propext`, `Classical.choice` and `Quot.sound` at most.
+
+## Theorems
+
+Each theorem holds for both contracts, from Shapella on, with the rules of the forks EthLib holds (up to Glamsterdam).
+
+- `spec_add`: a call from an address other than the system address does what the EIP's add function does.
+  - A call the EIP accepts stores the request at the tail of the queue, logs its record, and returns nothing.
+  - Every other call reverts with no output and leaves the state as it was.
+  - The validator contract accepts a registration (2,394 bytes) whose proof of possession the verifier accepts, and a consolidation (128 bytes).
+  - The builder contract accepts a registration (2,352 bytes) whose proof of possession the verifier accepts.
+  - Gas: at least `135500 * scale + 30000` (validator) or `113400 * scale + 4000` (builder), where the scale is EthLib's storage gas factor of the fork.
+- `pop_calldata_validator`, `pop_calldata_builder`: the contract calls the verifier with the ABI calldata of `verify(bytes,bytes,bytes)` on the key, the message of the EIP and the signature.
+  The message is `keccak256(domain || chain id || first 88 bytes of input) || 0^8`.
+- `spec_systemCall`: a call from the system address does what the EIP's system call does.
+  - With input, it sets the inhibitor and returns nothing.
+  - With no input, it returns the first 1,024 records, moves the head, resets an empty queue, and clears the inhibitor.
+- `systemCall_validator`, `systemCall_builder`: the same at the level of the block, through EthLib's system call, under the state gas meter of EIP-8037.
+- `queueBounded_afterSystemCall`, `queueBounded_addValidator`, `queueBounded_addBuilder`: every call keeps the head of the queue at or before its tail.
+  This discharges the hypothesis of the system call theorems from a zero storage.
+- `initcode_returns_code`, `initcode_reverts_of_value`: the initcode returns exactly the runtime code for 139 (validator) or 121 (builder) gas, and reverts on value for 20 gas.
+
+## The verifier assumption
+
+`spec_add` assumes that the code at the verifier address answers as `Verifier.lean` says:
+
+- on the calldata the contract builds, with no value and at least 19,847 gas, it returns the word 1 when the verdict accepts and 0 otherwise;
+- it keeps the state and the substate, and uses at most 19,847 gas.
+
+The verdict is a parameter of every theorem, so the result holds for any scheme the verifier implements.
+The proof of the vendored verifier, `answers` in [ethereum/lean-xmss PR 64](https://github.com/ethereum/lean-xmss/pull/64), shows this answer for `bytecode/lean-xmss/leanxmss.hex`.
+This folder does not import that proof.
+
+## Limits
+
+- **Forks.** EthLib's last fork is Glamsterdam, so the theorems use its rules, not those of a later fork.
+- **Chain id.** EthLib holds the chain id as a 64-bit number, so the proof says nothing about a chain id of `2^64` or more.
+- **State gas meter.** `spec_add` uses EthLib's single gas counter; only the system call is proved under EIP-8037.
+- **Message level.** `spec_add` is a statement about the frame of the call, not about a whole transaction.
+- **Deployment.** The proof covers what the initcode returns, not the deposit of the code.
+- **Words.** The EIP computes slots with unbounded integers and the code with 256-bit words.
+  They agree while the queue holds fewer than about `2^254` requests.
+
+## Check
+
+```sh
+python3 tools/generate-code.py --check   # Code.lean and Layout.lean match bytecode/ and src/
+lake exe cache get                       # Mathlib's prebuilt files
+lake build --wfail PqRegistrationsFv Checks
+```
+
+`tools/generate-code.py` writes `PqRegistrationsFv/Code.lean` from the hex files of `bytecode/`.
+It also writes `PqRegistrationsFv/Layout.lean`, the offsets of the labels of `src/*/main.eas` that the proofs name.
+The CI workflow `formal.yml` runs these three commands.
