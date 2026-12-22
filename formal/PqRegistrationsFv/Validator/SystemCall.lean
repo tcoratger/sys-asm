@@ -15,7 +15,8 @@ open EthLib.Execution.Evm.Logic
 open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Blocks.SystemContract
 open EthLib.Execution.Blocks.RequestQueue (setSlot taken numDequeued sload_then sstore_then
-  size_taken taken_succ deqGas deqGas_le)
+  size_taken taken_succ deqGas deqGas_le DequeueHeadCode afterHead)
+open scoped EthLib.Execution.Blocks.RequestQueue
 
 theorem supportedCode_CODE : SupportedCode CODE = true := by
   decide +kernel
@@ -24,6 +25,17 @@ theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
   simp [delegatedAddress, isValidDelegation, CODE, CODE_SIZE, NatCode.size_ofNat, DELEGATION_SIZE]
 
 attribute [local irreducible] CODE
+
+theorem dequeueHeadCode_CODE : DequeueHeadCode CODE Layout.updateHead := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [CODE, CODE_SIZE, NatCode.size_ofNat, Layout.updateHead]
+  · simp [Layout.updateHead]
+  · unfold CODE
+    exact DequeueHeadCode.byte_ofNat (by decide +kernel)
+  all_goals first
+    | (with_reducible show isValidJumpDest _ _ = true
+       evm_dest [CODE, CODE_NUMBER, CODE_SIZE, Layout.updateHead])
+    | evm_code [CODE, CODE_NUMBER, CODE_SIZE, Layout.updateHead]
 
 variable {fork : Fork} {message : Message fork} {gas : Nat} {state : TransactionState}
   {substate : Substate} {returnData : ByteArray}
@@ -339,5 +351,234 @@ private theorem deq_body
   have e : ∀ j : U256, add j sl = sl + j := fun j => BitVec.add_comm _ _
   rw [e, e, e, e] at hR
   exact hR
+
+private theorem deq_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss : Substate}
+    {r2 tail : U256} {Q : Evm fork Nat → Prop} (hg : 30 ≤ g)
+    (next : ∀ g', g ≤ g' + 30 → Spec fork (At CODE message Layout.updateHead
+      [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g' S ss returnData) Q) :
+    Spec fork (At CODE message Layout.accumLoop [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail]
+      M g S ss returnData) Q := by
+  have heq : equal (BitVec.ofNat 256 c) (BitVec.ofNat 256 c) ≠ 0 := by simp [equal]
+  simp only [Layout.accumLoop, Layout.updateHead] at next ⊢
+  iterate 6 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact next _ (by omega)
+
+private theorem deq_end {S : TransactionState} {ss : Substate} {M : ByteArray} {g c : Nat}
+    (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    (hM : 150 * c ≤ M.size) (hc : c ≤ 1024)
+    (hg : 25014 * storageGasScale fork ≤ g) :
+    Spec fork (At CODE message (Layout.updateHead + 29) [BitVec.ofNat 256 c] M g S ss returnData)
+      fun evm => evm.error = none ∧ evm.output = memoryReadBytes M 0 (150 * c) ∧
+        WritesStorage message.currentTarget (setSlot (storageOf S message.currentTarget) 0 0) S
+          evm.state ∧ evm.substate.logs = ss.logs := by
+  have hscale := one_le_storageGasScale fork
+  simp only [Layout.updateHead, Nat.reduceAdd]
+  iterate 3 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  refine sstore_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) hstatic hacc (by omega)
+    fun S₁ hw₁ _ g₁ ss₁ hg₁ hl₁ => ?_
+  iterate 3 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  have hsz : (mul 150#256 (BitVec.ofNat 256 c)).toNat = 150 * c := by
+    simp only [mul, BitVec.toNat_mul, BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (by omega : c < 2 ^ 256)]
+    omega
+  have hle : extendMemory M.size [((0 : U256), mul 150#256 (BitVec.ofNat 256 c))] = ⟨0, 0⟩ :=
+    extendMemory_of_le (by rw [hsz]; simpa using hM)
+  refine Spec.consequence («return» (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by rw [hle]; exact Nat.zero_le _))
+    (fun _ h => h) ?_
+  rintro evm ⟨-, herr, hout, -, hst, hss⟩
+  refine ⟨by simpa using herr, ?_, by rw [hst]; exact hw₁, by rw [hss, hl₁]⟩
+  rw [hout, hle]
+  dsimp only
+  rw [memoryExtend_zero, hsz]
+  rfl
+
+private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U256 → U256}
+    (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    (hr : storageOf S message.currentTarget = r) (hb : QueueBounded r)
+    (hg : 30 + RUN_GAS * MAX_REQUESTS_PER_BLOCK + 75014 * storageGasScale fork ≤ g) :
+    Spec fork (At CODE message Layout.accumLoop [BitVec.ofNat 256 0,
+        BitVec.ofNat 256 (numDequeued MAX_REQUESTS_PER_BLOCK r), r 2, r 3] .empty g S ss returnData)
+      fun evm => evm.error = none ∧
+        evm.output = taken validatorRecord r (numDequeued MAX_REQUESTS_PER_BLOCK r) ∧
+        WritesStorage message.currentTarget
+          (setSlot (afterHead r (numDequeued MAX_REQUESTS_PER_BLOCK r)) 0 0) S evm.state ∧
+        evm.substate.logs = ss.logs := by
+  have hscale := one_le_storageGasScale fork
+  have hc : numDequeued MAX_REQUESTS_PER_BLOCK r ≤ MAX_REQUESTS_PER_BLOCK := Nat.min_le_right _ _
+  have hdg := deqGas_le RUN_GAS hc
+  have hle : (r 2).toNat + numDequeued MAX_REQUESTS_PER_BLOCK r ≤ (r 3).toNat := by
+    have : numDequeued MAX_REQUESTS_PER_BLOCK r ≤ (r 3).toNat - (r 2).toNat := Nat.min_le_left _ _
+    unfold QueueBounded at hb
+    omega
+  generalize numDequeued MAX_REQUESTS_PER_BLOCK r = c at hc hdg hle ⊢
+  unfold MAX_REQUESTS_PER_BLOCK at hc hdg hg
+  -- The loop writes the records of the requests taken.
+  refine deq_loop RUN_GAS (Mem r) deq_exit
+    (fun hk hread hM hg next => deq_body hfork hk hc hread hM hg next) c (by omega) hr
+    ⟨holds_empty (Nat.le_refl _), rfl, by simp⟩ (Nat.le_trans hdg (Nat.le_trans (Nat.le_add_right _ _) hg))
+    fun M' S' g' ss' hM' hw' hl' hg' => ?_
+  have hacc' : (S'.getAccountOptional message.currentTarget).isSome = true := by
+    rw [hw'.2.2.1]; exact hacc
+  -- The head moves past the requests taken.
+  refine dequeueHeadCode_CODE.move_then hfork hstatic hacc' (funext hw'.1) hle (by omega)
+    fun S'' g'' ss'' hw'' hacc'' hg'' hl'' => ?_
+  have hMs := hM'.1.1
+  rw [Nat.zero_add, size_taken size_validatorRecord] at hMs
+  -- The inhibitor is cleared, and the records are returned.
+  refine Spec.consequence (deq_end hfork hstatic hacc'' hMs hc (by omega)) (fun _ h => h)
+    fun evm ⟨h1, h2, h3, h4⟩ => ⟨h1, ?_, ?_, by rw [h4, hl'', hl']⟩
+  · rw [h2]
+    have := hM'.1.2
+    rwa [size_taken size_validatorRecord] at this
+  · rw [funext hw''.1] at h3
+    exact hw'.trans (hw''.trans h3)
+
+private theorem deq_start {S : TransactionState} {ss : Substate} {g : Nat} {r : U256 → U256}
+    (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    (hr : storageOf S message.currentTarget = r) (hb : QueueBounded r)
+    (hg : 4300 + RUN_GAS * MAX_REQUESTS_PER_BLOCK + 75014 * storageGasScale fork ≤ g) :
+    Spec fork (At CODE message 352 [] .empty g S ss returnData)
+      fun evm => evm.error = none ∧
+        evm.output = taken validatorRecord r (numDequeued MAX_REQUESTS_PER_BLOCK r) ∧
+        WritesStorage message.currentTarget
+          (setSlot (afterHead r (numDequeued MAX_REQUESTS_PER_BLOCK r)) 0 0) S evm.state ∧
+        evm.substate.logs = ss.logs := by
+  have hht : (r 2).toNat ≤ (r 3).toNat := hb
+  -- The start reads the tail and the head of the queue.
+  evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by omega) fun g₁ ss₁ hg₁ hl₁ => ?_
+  evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by omega) fun g₂ ss₂ hg₂ hl₂ => ?_
+  simp only [storageOf_recordStorageRead, hr]
+  have hsubv : sub (r 3#256) (r 2#256) = BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat) := by
+    show sub (r 3) (r 2) = _
+    apply BitVec.eq_of_toNat_eq
+    simp only [sub, BitVec.toNat_sub, BitVec.toNat_ofNat]
+    have := (r 2).isLt
+    rw [Nat.mod_eq_of_lt (by omega : (r 3).toNat - (r 2).toNat < 2 ^ 256)]
+    rw [show 2 ^ 256 - (r 2).toNat + (r 3).toNat =
+      ((r 3).toNat - (r 2).toNat) + 2 ^ 256 by omega, Nat.add_mod_right,
+      Nat.mod_eq_of_lt (by omega)]
+  -- The reads of the two slots keep the storage and the rest of the state.
+  have hS : storageOf ((S.recordStorageRead message.currentTarget (U256.toBeBytes 3#256)
+      ).recordStorageRead message.currentTarget (U256.toBeBytes 2#256)) message.currentTarget =
+      r := hr
+  have hacc' : (((S.recordStorageRead message.currentTarget (U256.toBeBytes 3#256)
+      ).recordStorageRead message.currentTarget (U256.toBeBytes 2#256)).getAccountOptional
+      message.currentTarget).isSome = true := hacc
+  have hw : WritesStorage message.currentTarget r S
+      ((S.recordStorageRead message.currentTarget (U256.toBeBytes 3#256)
+        ).recordStorageRead message.currentTarget (U256.toBeBytes 2#256)) :=
+    hr ▸ WritesStorage.trans
+      (WritesStorage.recordStorageRead message.currentTarget S message.currentTarget
+        (U256.toBeBytes 3#256))
+      (WritesStorage.recordStorageRead message.currentTarget _ message.currentTarget
+        (U256.toBeBytes 2#256))
+  have post : ∀ evm : Evm fork Nat, (evm.error = none ∧
+      evm.output = taken validatorRecord r (numDequeued MAX_REQUESTS_PER_BLOCK r) ∧
+      WritesStorage message.currentTarget
+        (setSlot (afterHead r (numDequeued MAX_REQUESTS_PER_BLOCK r)) 0 0)
+        ((S.recordStorageRead message.currentTarget (U256.toBeBytes 3#256)
+          ).recordStorageRead message.currentTarget (U256.toBeBytes 2#256)) evm.state ∧
+      evm.substate.logs = ss₂.logs) → (evm.error = none ∧
+      evm.output = taken validatorRecord r (numDequeued MAX_REQUESTS_PER_BLOCK r) ∧
+      WritesStorage message.currentTarget
+        (setSlot (afterHead r (numDequeued MAX_REQUESTS_PER_BLOCK r)) 0 0) S evm.state ∧
+      evm.substate.logs = ss.logs) :=
+    fun _ ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, hw.trans h3, by rw [h4, hl₂, hl₁]⟩
+  -- The count is the requests in the queue, or the maximum if it is smaller.
+  iterate 3 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  rw [hsubv]
+  iterate 3 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  have hd256 : (r 3).toNat - (r 2).toNat < 2 ^ 256 := by have := (r 3).isLt; omega
+  have hrest := fun g' (hg' : g₂ ≤ g' + 40) => deq_rest (ss := ss₂) (g := g')
+    (returnData := returnData) hfork hstatic hacc' hS hb (by
+      unfold RUN_GAS MAX_REQUESTS_PER_BLOCK at hg ⊢
+      omega)
+  unfold MAX_REQUESTS_PER_BLOCK at post hrest
+  simp only [Layout.accumLoop] at hrest
+  by_cases hd' : (r 3).toNat - (r 2).toNat < 1024
+  · -- Fewer requests than the maximum: the JUMPI lands at the loop start with that count.
+    have hz : greaterThan (1024#256) (BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat)) ≠ 0 := by
+      have hlt : (1024#256 : U256).toNat > (BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat)).toNat := by
+        simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hd256]
+        exact hd'
+      rw [greaterThan, ite_eq_left hlt]
+      decide
+    have hn : numDequeued 1024 r = (r 3).toNat - (r 2).toNat := Nat.min_eq_left (by omega)
+    iterate 4 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+    refine Spec.reshape (s' := [BitVec.ofNat 256 0, BitVec.ofNat 256 (numDequeued 1024 r), r 2,
+      r 3]) (by rw [hn]; rfl) rfl rfl ?_
+    exact Spec.consequence (hrest _ (by omega)) (fun _ h => h) post
+  · -- At least the maximum: the code takes the maximum.
+    have hz : greaterThan (1024#256) (BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat)) = 0 := by
+      rw [greaterThan, ite_eq_right_iff]
+      intro h
+      simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hd256] at h
+      exact absurd h (by simp; omega)
+    have hn : numDequeued 1024 r = 1024 := Nat.min_eq_right (by omega)
+    iterate 6 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+    refine Spec.reshape (s' := [BitVec.ofNat 256 0, BitVec.ofNat 256 (numDequeued 1024 r), r 2,
+      r 3]) (by rw [hn]; rfl) rfl rfl ?_
+    exact Spec.consequence (hrest _ (by omega)) (fun _ h => h) post
+
+theorem spec_systemCall
+    (hfork : .shapella ≤ fork)
+    (hcaller : message.caller = SYSTEM_ADDRESS)
+    (hstatic : message.isStatic = false)
+    (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    (hbounded : message.calldata.size = 0 → QueueBounded (storageOf state message.currentTarget))
+    (hdata : message.calldata.size < 2 ^ 256)
+    (hgas : 11100000 + 75000 * storageGasScale fork ≤ gas) :
+    Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
+      evm.error = none ∧
+      evm.output = systemCallOutput MAX_REQUESTS_PER_BLOCK validatorRecord message.calldata
+        (storageOf state message.currentTarget) ∧
+      WritesStorage message.currentTarget
+        (afterSystemCall MAX_REQUESTS_PER_BLOCK message.calldata
+          (storageOf state message.currentTarget))
+        state evm.state ∧
+      evm.substate.logs = substate.logs := by
+  have hscale := one_le_storageGasScale fork
+  have hscale5 := storageGasScale_le fork
+  generalize hr : storageOf state message.currentTarget = r at hbounded ⊢
+  -- The caller is the system address, so the code jumps to the system call.
+  iterate 3 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  rw [hcaller, equal_SYSTEM_ADDRESS_self]
+  iterate 4 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  by_cases hsz : message.calldata.size = 0
+  · -- No input: the code takes the requests.
+    have hz : BitVec.ofNat 256 message.calldata.size = 0 := by rw [hsz]; rfl
+    iterate 2 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+    refine Spec.consequence (deq_start hfork hstatic hacc hr (hbounded hsz) (by
+      unfold RUN_GAS MAX_REQUESTS_PER_BLOCK
+      omega)) (fun _ h => h) fun evm ⟨h1, h2, h3, h4⟩ => ⟨h1, ?_, ?_, h4⟩
+    · simp only [h2, systemCallOutput, hsz, ↓reduceIte]
+    · simp only [afterSystemCall, hsz, ↓reduceIte]
+      exact h3
+  · -- An input: the code sets the inhibitor and stops.
+    have hnz : BitVec.ofNat 256 message.calldata.size ≠ 0 := by
+      intro e
+      have := congrArg BitVec.toNat e
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hdata] at this
+      exact hsz this
+    iterate 5 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+    refine sstore_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+      (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) hstatic hacc (by omega)
+      fun S₁ hw₁ _ g₁ ss₁ hg₁ hl₁ => ?_
+    refine Spec.consequence (stop (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+      (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])) (fun _ h => h) ?_
+    rintro evm ⟨-, herr, hout, -, hst, hss⟩
+    refine ⟨by simpa using herr, ?_, ?_, by rw [hss, hl₁]⟩
+    · simp only [hout, systemCallOutput, hsz, ↓reduceIte]
+    · simp only [hst, afterSystemCall, hsz, ↓reduceIte, ← hr]
+      exact hw₁
 
 end PqRegistrationsFv.Validator
