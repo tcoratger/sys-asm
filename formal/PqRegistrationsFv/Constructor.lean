@@ -5,11 +5,12 @@ public import EthLib.Execution.Proofs.Evm.Logic.Known
 public import EthLib.Execution.Proofs.Evm.Logic.Steps
 
 /-!
-# The constructors deploy the runtime code
+# The constructors return the runtime code
 
 - Run from its first byte with no value, each initcode returns its runtime code, byte for byte.
 - With value, it reverts with no output.
 - Either way, it keeps the state and the substate.
+- The deposit of the returned code into the new account is not covered.
 -/
 
 @[expose] public section
@@ -28,6 +29,7 @@ namespace Validator
 
 /-- The initcode ends with the runtime code, from the end of the constructor. -/
 theorem bufferRead_initcode :
+    -- The constructor in front of the runtime code is `0x12` bytes long, so 18 bytes.
     (⟨(bufferRead INITCODE 0x12 CODE_SIZE).toArray⟩ : ByteArray) = CODE := by
   -- The number of the initcode ends with the number of the runtime code.
   have hlow : INITCODE_NUMBER % 2 ^ (8 * 547) = CODE_NUMBER % 2 ^ (8 * 547) := by
@@ -48,7 +50,7 @@ theorem bufferRead_initcode :
       ← NatCode.shiftRight_mod_two_pow _ _ 8 (8 * 547) (by omega)]
   rw [← UInt8.ofNat_mod_size, key, UInt8.ofNat_mod_size]
 
-/-- The gas of a deployment: the check of the value, the copy of 547 bytes and the return. -/
+/-- The gas of the initcode: the check of the value, the copy of 547 bytes and the return. -/
 def INITCODE_GAS : Nat := 139
 
 /-- **The initcode returns the runtime code.**
@@ -115,6 +117,7 @@ namespace Builder
 
 /-- The initcode ends with the runtime code, from the end of the constructor. -/
 theorem bufferRead_initcode :
+    -- The constructor in front of the runtime code is `0x12` bytes long, so 18 bytes.
     (⟨(bufferRead INITCODE 0x12 CODE_SIZE).toArray⟩ : ByteArray) = CODE := by
   -- The number of the initcode ends with the number of the runtime code.
   have hlow : INITCODE_NUMBER % 2 ^ (8 * 477) = CODE_NUMBER % 2 ^ (8 * 477) := by
@@ -135,7 +138,7 @@ theorem bufferRead_initcode :
       ← NatCode.shiftRight_mod_two_pow _ _ 8 (8 * 477) (by omega)]
   rw [← UInt8.ofNat_mod_size, key, UInt8.ofNat_mod_size]
 
-/-- The gas of a deployment: the check of the value, the copy of 477 bytes and the return. -/
+/-- The gas of the initcode: the check of the value, the copy of 477 bytes and the return. -/
 def INITCODE_GAS : Nat := 121
 
 /-- **The initcode returns the runtime code.**

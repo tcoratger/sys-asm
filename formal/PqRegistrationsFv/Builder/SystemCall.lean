@@ -11,6 +11,8 @@ public import PqRegistrationsFv.Dequeue
 - With no input, it returns at most 1,024 records of 108 bytes and moves the head of the queue.
 - With an input, it sets the inhibitor and returns nothing.
 - Either way, it writes only its own storage and adds no log.
+
+The rules are those of the forks of EthLib, up to Glamsterdam, its last fork.
 -/
 
 @[expose] public section
@@ -26,7 +28,7 @@ open EthLib.Execution.Blocks.RequestQueue (setSlot taken numDequeued sload_then 
   size_taken taken_succ deqGas deqGas_le DequeueHeadCode afterHead)
 open scoped EthLib.Execution.Blocks.RequestQueue
 
-/-- The runtime code passes the opcode check of Glamsterdam. -/
+/-- The runtime code passes the opcode check, which the state gas meter needs from Glamsterdam. -/
 theorem supportedCode_CODE : SupportedCode CODE = true := by
   decide +kernel
 
@@ -464,13 +466,17 @@ theorem spec_systemCall
     (hstatic : message.isStatic = false)
     -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
-    -- With no input, the head of the queue is not past its tail, as the contract keeps it.
+    -- With no input, the head of the queue is not past its tail.
+    -- It holds from deployment, where the storage is zero.
+    -- Every system call keeps it.
+    -- Every added request keeps it while its slots stay below `2^256`.
     (hbounded : message.calldata.size = 0 → QueueBounded (storageOf state message.currentTarget))
     -- The input has fewer than `2^256` bytes, so the size word of the EVM is its size.
     (hdata : message.calldata.size < 2 ^ 256)
-    -- The loop takes at most 8,620 gas per record, so 8,826,910 for 1,024 records.
-    -- The start, the head and the end take at most 4,300, then 75,014 scaled by storage.
-    (hgas : 8840000 + 75000 * storageGasScale fork ≤ gas) :
+    -- The loop takes at most 8,620 gas per record, so 8,826,880 for 1,024 records.
+    -- The start, the head, the end and the loop exit take at most 4,337 more.
+    -- Storage access adds at most 75,014 times the storage factor of the fork.
+    (hgas : 4337 + 8620 * 1024 + 75014 * storageGasScale fork ≤ gas) :
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
       -- The frame stops with no error.
       evm.error = none ∧
@@ -526,16 +532,19 @@ theorem addedAt_BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS :
   rw [BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat]
   rfl
 
-/-- From Glamsterdam, the system call of a block to the contract takes its requests. -/
+/-- From Shapella, the system call of a block to the contract takes its requests. -/
 theorem systemCall_builder
     -- The environment and the state of the block, and the data of the call.
     {env : BlockEnvironment fork} {block : EthLib.Execution.State.BlockState} {data : ByteArray}
-    -- The fork is Glamsterdam or later, as for every system call proof of the library.
-    (hfork : .glamsterdam ≤ fork)
+    -- The code uses PUSH0, which Shapella brings; a system call needs Paris, which is earlier.
+    (hfork : .shapella ≤ fork)
     -- The account at the contract address holds the runtime code.
     (hcode : (TransactionState.ofBlock block).getAccountCode
         BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = .ok CODE)
     -- With no data, the head of the queue is not past its tail.
+    -- It holds from deployment, where the storage is zero.
+    -- Every system call keeps it.
+    -- Every added request keeps it while its slots stay below `2^256`.
     (hbounded : data.size = 0 →
       QueueBounded (storageOf (.ofBlock block) BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
     -- The data has fewer than `2^256` bytes.
@@ -559,7 +568,7 @@ theorem systemCall_builder
     fun message state substate hcaller htarget hstatic _ hdata' hgas hacc hread => by
       rw [← htarget, ← hdata']
       have h := spec_systemCall (gas := message.gas) (substate := substate) (returnData := .empty)
-        (Nat.le_trans (by decide) hfork) hcaller hstatic
+        hfork hcaller hstatic
         (htarget ▸ hacc) (fun hz => htarget ▸ hread (hdata' ▸ hz)) (hdata' ▸ hdata)
         (by
           have := storageGasScale_le fork
