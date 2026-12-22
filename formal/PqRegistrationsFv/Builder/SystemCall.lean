@@ -5,6 +5,14 @@ public import PqRegistrationsFv.Code
 public import PqRegistrationsFv.Layout
 public import PqRegistrationsFv.Dequeue
 
+/-!
+# The builder contract on a system call
+
+- With no input, it returns at most 1,024 records of 108 bytes and moves the head of the queue.
+- With an input, it sets the inhibitor and returns nothing.
+- Either way, it writes only its own storage and adds no log.
+-/
+
 @[expose] public section
 
 namespace PqRegistrationsFv.Builder
@@ -18,14 +26,17 @@ open EthLib.Execution.Blocks.RequestQueue (setSlot taken numDequeued sload_then 
   size_taken taken_succ deqGas deqGas_le DequeueHeadCode afterHead)
 open scoped EthLib.Execution.Blocks.RequestQueue
 
+/-- The runtime code passes the opcode check of Glamsterdam. -/
 theorem supportedCode_CODE : SupportedCode CODE = true := by
   decide +kernel
 
+/-- The runtime code is not a delegation indicator. -/
 theorem delegatedAddress_CODE : delegatedAddress CODE = none := by
   simp [delegatedAddress, isValidDelegation, CODE, CODE_SIZE, NatCode.size_ofNat, DELEGATION_SIZE]
 
 attribute [local irreducible] CODE
 
+/-- The code that moves the head of the queue sits at its place in the runtime code. -/
 theorem dequeueHeadCode_CODE : DequeueHeadCode CODE Layout.updateHead := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [CODE, CODE_SIZE, NatCode.size_ofNat, Layout.updateHead]
@@ -41,6 +52,7 @@ variable {fork : Fork} {message : Message fork} {gas : Nat} {state : Transaction
   {substate : Substate} {returnData : ByteArray}
 
 
+/-- The four writes of one run leave the record after the bytes before it. -/
 theorem holds_record
     {M M₁ M₂ M₃ M₄ pre : ByteArray} {off e₁ e₂ e₃ e₄ : Nat} {v₀ v₁ v₂ v₃ : U256}
     (hpre : Holds M 0 pre) (hoff : pre.size = off)
@@ -90,6 +102,7 @@ theorem holds_record
     exact B₃)
   exact R₃
 
+/-- A builder record is the address, two whole words and 24 bytes of a third. -/
 theorem builderRecord_eq (read : U256 → U256) (index : U256) :
     builderRecord read index =
       (wordBytes (read (4 + 4 * index))).extract 12 32 ++ wordBytes (read (4 + 4 * index + 1)) ++
@@ -113,12 +126,14 @@ def RUN_GAS : Nat := 8620
 def Mem (read : U256 → U256) (k : Nat) (M : ByteArray) : Prop :=
   Holds M 0 (taken builderRecord read k) ∧ M.size % 32 = 0 ∧ M.size < 108 * k + 40
 
+/-- A builder record has 108 bytes. -/
 theorem size_builderRecord (read : U256 → U256) (index : U256) :
     (builderRecord read index).size = 108 := by
   rw [builderRecord_eq]
   simp only [ByteArray.size_append, ByteArray.size_extract, size_wordBytes]
   rfl
 
+/-- One run of the loop, up to the end of its second write. -/
 private theorem body_head
     {read : U256 → U256} {S : TransactionState} {ss : Substate}
     {M : ByteArray} {g k c : Nat} {tail : U256} {Q : Evm fork Nat → Prop}
@@ -184,6 +199,7 @@ private theorem body_head
     ⟨fun _ => by simp [hread, storageOf_recordStorageRead], fun _ _ _ => rfl, fun _ => rfl,
       fun _ => rfl⟩ (hl2.trans hl0) (by omega)
 
+/-- One run of the loop, from its third write back to the head of the loop. -/
 private theorem body_last
     {read : U256 → U256} {S : TransactionState} {ss : Substate} {o sl : U256}
     {M₂ : ByteArray} {g k c : Nat} {tail : U256} {Q : Evm fork Nat → Prop}
@@ -227,6 +243,7 @@ private theorem body_last
       ⟨fun _ => by simp [hread, storageOf_recordStorageRead], fun _ _ _ => rfl, fun _ => rfl,
         fun _ => rfl⟩ (hl6.trans hl4) (by omega))
 
+/-- One run of the loop writes one more record to memory. -/
 private theorem deq_body
     {read : U256 → U256} {S : TransactionState} {ss : Substate}
     {M : ByteArray} {g k c : Nat} {tail : U256} {Q : Evm fork Nat → Prop}
@@ -254,6 +271,7 @@ private theorem deq_body
   have e : ∀ j : U256, add j sl = sl + j := fun j => BitVec.add_comm _ _
   rw [e, e, e] at hR
   exact hR
+/-- With the count reached, the loop jumps to the update of the head. -/
 private theorem deq_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss : Substate}
     {r2 tail : U256} {Q : Evm fork Nat → Prop} (hg : 30 ≤ g)
     (next : ∀ g', g ≤ g' + 30 → Spec fork (At CODE message Layout.updateHead
@@ -265,6 +283,7 @@ private theorem deq_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss 
   iterate 6 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
   exact next _ (by omega)
 
+/-- The end clears the inhibitor and returns the records. -/
 private theorem deq_end {S : TransactionState} {ss : Substate} {M : ByteArray} {g c : Nat}
     (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
@@ -297,6 +316,7 @@ private theorem deq_end {S : TransactionState} {ss : Substate} {M : ByteArray} {
   rw [memoryExtend_zero, hsz]
   rfl
 
+/-- From the head of the loop, the code takes the requests and stops. -/
 private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U256 → U256}
     (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
@@ -321,7 +341,8 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
   -- The loop writes the records of the requests taken.
   refine deq_loop RUN_GAS (Mem r) deq_exit
     (fun hk hread hM hg next => deq_body hfork hk hc hread hM hg next) c (by omega) hr
-    ⟨holds_empty (Nat.le_refl _), rfl, by simp⟩ (Nat.le_trans hdg (Nat.le_trans (Nat.le_add_right _ _) hg))
+    ⟨holds_empty (Nat.le_refl _), rfl, by simp⟩
+    (Nat.le_trans hdg (Nat.le_trans (Nat.le_add_right _ _) hg))
     fun M' S' g' ss' hM' hw' hl' hg' => ?_
   have hacc' : (S'.getAccountOptional message.currentTarget).isSome = true := by
     rw [hw'.2.2.1]; exact hacc
@@ -339,6 +360,7 @@ private theorem deq_rest {S : TransactionState} {ss : Substate} {g : Nat} {r : U
   · rw [funext hw''.1] at h3
     exact hw'.trans (hw''.trans h3)
 
+/-- From the read of the queue, the code takes the requests and stops. -/
 private theorem deq_start {S : TransactionState} {ss : Substate} {g : Nat} {r : U256 → U256}
     (hfork : .shapella ≤ fork) (hstatic : message.isStatic = false)
     (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
@@ -409,7 +431,8 @@ private theorem deq_start {S : TransactionState} {ss : Substate} {g : Nat} {r : 
   by_cases hd' : (r 3).toNat - (r 2).toNat < 1024
   · -- Fewer requests than the maximum: the JUMPI lands at the loop start with that count.
     have hz : greaterThan (1024#256) (BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat)) ≠ 0 := by
-      have hlt : (1024#256 : U256).toNat > (BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat)).toNat := by
+      have hlt : (1024#256 : U256).toNat >
+          (BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat)).toNat := by
         simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hd256]
         exact hd'
       rw [greaterThan, ite_eq_left hlt]
@@ -431,22 +454,35 @@ private theorem deq_start {S : TransactionState} {ss : Substate} {g : Nat} {r : 
       r 3]) (by rw [hn]; rfl) rfl rfl ?_
     exact Spec.consequence (hrest _ (by omega)) (fun _ h => h) post
 
+/-- From Shapella, a system call frame with or without input runs as the EIP says. -/
 theorem spec_systemCall
+    -- The code uses PUSH0, which Shapella brings.
     (hfork : .shapella ≤ fork)
+    -- The caller is the system address, which the code checks first.
     (hcaller : message.caller = SYSTEM_ADDRESS)
+    -- The frame may change the state.
     (hstatic : message.isStatic = false)
+    -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    -- With no input, the head of the queue is not past its tail, as the contract keeps it.
     (hbounded : message.calldata.size = 0 → QueueBounded (storageOf state message.currentTarget))
+    -- The input has fewer than `2^256` bytes, so the size word of the EVM is its size.
     (hdata : message.calldata.size < 2 ^ 256)
+    -- The loop takes at most 8,620 gas per record, so 8,826,910 for 1,024 records.
+    -- The start, the head and the end take at most 4,300, then 75,014 scaled by storage.
     (hgas : 8840000 + 75000 * storageGasScale fork ≤ gas) :
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
+      -- The frame stops with no error.
       evm.error = none ∧
+      -- With no input, it returns the records of 108 bytes; with one, nothing.
       evm.output = systemCallOutput MAX_REQUESTS_PER_BLOCK builderRecord message.calldata
         (storageOf state message.currentTarget) ∧
+      -- The contract holds the storage after the call; other storage, accounts and codes stay.
       WritesStorage message.currentTarget
         (afterSystemCall MAX_REQUESTS_PER_BLOCK message.calldata
           (storageOf state message.currentTarget))
         state evm.state ∧
+      -- It adds no log.
       evm.substate.logs = substate.logs := by
   have hscale := one_le_storageGasScale fork
   have hscale5 := storageGasScale_le fork
@@ -492,23 +528,31 @@ theorem addedAt_BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS :
 
 /-- From Glamsterdam, the system call of a block to the contract takes its requests. -/
 theorem systemCall_builder
+    -- The environment and the state of the block, and the data of the call.
     {env : BlockEnvironment fork} {block : EthLib.Execution.State.BlockState} {data : ByteArray}
+    -- The fork is Glamsterdam or later, as for every system call proof of the library.
     (hfork : .glamsterdam ≤ fork)
+    -- The account at the contract address holds the runtime code.
     (hcode : (TransactionState.ofBlock block).getAccountCode
         BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = .ok CODE)
+    -- With no data, the head of the queue is not past its tail.
     (hbounded : data.size = 0 →
       QueueBounded (storageOf (.ofBlock block) BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
+    -- The data has fewer than `2^256` bytes.
     (hdata : data.size < 2 ^ 256) :
-    ∃ out, EthLib.Execution.Blocks.systemCall env block BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS data =
-        .ok out ∧
+    -- The call succeeds, with no error.
+    ∃ out, EthLib.Execution.Blocks.systemCall env block
+        BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS data = .ok out ∧
       out.error = none ∧
+      -- It returns the records with no data, and nothing with data.
       out.returnData = systemCallOutput MAX_REQUESTS_PER_BLOCK builderRecord data
         (storageOf (.ofBlock block) BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS) ∧
+      -- The contract holds the storage after the call; other storage, accounts and codes stay.
       WritesStorage BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
         (afterSystemCall MAX_REQUESTS_PER_BLOCK data
           (storageOf (.ofBlock block) BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
         (.ofBlock block) out.postState :=
-  EthLib.Execution.Blocks.SystemContract.systemCall_of_writesStorage (P := fun r => data.size = 0 → QueueBounded r) _ _
+  systemCall_of_writesStorage (P := fun r => data.size = 0 → QueueBounded r) _ _
     (Nat.le_trans (by decide) hfork) (fun _ => supportedCode_CODE) hcode
     (by simp [CODE, CODE_SIZE, NatCode.size_ofNat])
     addedAt_BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS delegatedAddress_CODE hbounded
@@ -517,7 +561,10 @@ theorem systemCall_builder
       have h := spec_systemCall (gas := message.gas) (substate := substate) (returnData := .empty)
         (Nat.le_trans (by decide) hfork) hcaller hstatic
         (htarget ▸ hacc) (fun hz => htarget ▸ hread (hdata' ▸ hz)) (hdata' ▸ hdata)
-        (by have := storageGasScale_le fork; simp only [hgas, EthLib.Execution.Blocks.SYSTEM_TRANSACTION_GAS]; omega)
+        (by
+          have := storageGasScale_le fork
+          simp only [hgas, EthLib.Execution.Blocks.SYSTEM_TRANSACTION_GAS]
+          omega)
       exact Spec.consequence h (fun _ h => h) fun _ ⟨h1, h2, h3, _⟩ => ⟨h1, h2, h3⟩
 
 end PqRegistrationsFv.Builder
