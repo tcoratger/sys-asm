@@ -1,0 +1,111 @@
+module
+
+public import PqRegistrationsFv
+
+/-!
+# The axioms of the main theorems
+
+The build fails if a main theorem rests on anything but Lean's three standard axioms.
+-/
+
+/--
+info: 'PqRegistrationsFv.Validator.spec_add' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.spec_add
+
+/--
+info: 'PqRegistrationsFv.Builder.spec_add' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.spec_add
+
+/--
+info: 'PqRegistrationsFv.Validator.spec_systemCall' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.spec_systemCall
+
+/--
+info: 'PqRegistrationsFv.Builder.spec_systemCall' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.spec_systemCall
+
+/--
+info: 'PqRegistrationsFv.Validator.systemCall_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.systemCall_validator
+
+/--
+info: 'PqRegistrationsFv.Builder.systemCall_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.systemCall_builder
+
+/--
+info: 'PqRegistrationsFv.Validator.supportedCode_CODE' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.supportedCode_CODE
+
+/--
+info: 'PqRegistrationsFv.Builder.supportedCode_CODE' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.supportedCode_CODE
+
+/--
+info: 'PqRegistrationsFv.Validator.initcode_returns_code' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.initcode_returns_code
+
+/--
+info: 'PqRegistrationsFv.Validator.initcode_reverts_of_value' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.initcode_reverts_of_value
+
+/--
+info: 'PqRegistrationsFv.Builder.initcode_returns_code' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.initcode_returns_code
+
+/--
+info: 'PqRegistrationsFv.Builder.initcode_reverts_of_value' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.initcode_reverts_of_value
+
+/--
+info: 'PqRegistrationsFv.pop_calldata_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.pop_calldata_validator
+
+/--
+info: 'PqRegistrationsFv.pop_calldata_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.pop_calldata_builder
+
+/--
+info: 'PqRegistrationsFv.queueBounded_afterSystemCall' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueBounded_afterSystemCall
+
+/--
+info: 'PqRegistrationsFv.queueBounded_addValidator' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueBounded_addValidator
+
+/--
+info: 'PqRegistrationsFv.queueBounded_addBuilder' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueBounded_addBuilder
