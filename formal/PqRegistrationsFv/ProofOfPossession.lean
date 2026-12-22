@@ -520,4 +520,61 @@ theorem err_eq_zero {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U25
   unfold verdictWord
   cases verdict (verifyCalldata pk (wordBytes m ++ zeros 8) sig) <;> decide
 
+/-! ## The whole check -/
+
+/-- The gas that the check needs: its writes, the access to the verifier, and the verifier. -/
+def POP_GAS : Nat := 688 + 3004 + 20163
+
+/-- The most gas that the check costs: its writes, the call, and the reading of the answer. -/
+def POP_COST : Nat := 716 + CALL_COST
+
+/-- The word that the verifier answers to the check of the input. -/
+abbrev popWord (verdict : ByteArray → Bool) (domain : U256) (message : Message fork)
+    (sigAt : Nat) : U256 :=
+  verdictWord verdict (popKey message) (popHash domain message) (popSig message sigAt)
+
+/-- The check builds the calldata, calls the verifier and reaches its jump with its error word. -/
+theorem pop_check {verdict : ByteArray → Bool} (h : Relocated code o POP_BLOCK POP_FIXED 0 0)
+    -- The block pushes the domain and the offset of the signature in the input.
+    (hdom : pushData code o 32 = domain)
+    (hsig : pushData code (o + 105) 1 = BitVec.ofNat 256 sigAt) (hsigLt : sigAt < 256)
+    (hfork : .shapella ≤ fork)
+    -- The verifier holds its code, and no precompile shadows it.
+    (hcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
+      .ok Verifier.CODE)
+    (hpre : ∀ address, message.txEnv.precompiles LEANXMSS_VERIFIER_ADDRESS = some address →
+      Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- The call does not exceed the depth limit.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The frame has the gas of the check, and the word of its gas is its gas.
+    (hgas : POP_GAS ≤ gas) (hlt : gas < 2 ^ 256) :
+    HoareUnder fork (Verifies verdict) (Known code message o [] 0 [] gas state substate returnData)
+      fun evm => ∃ g ss, gas ≤ g + POP_COST ∧ ss.logs = substate.logs ∧
+        Known code message (o + 153)
+          [bitwiseOr (bitwiseXor 1#256 (popWord verdict domain message sigAt)) 0#256] 2624
+          [(0, wordBytes (popWord verdict domain message sigAt))] g
+          ((state.recordAccountRead LEANXMSS_VERIFIER_ADDRESS).recordAccountRead
+            message.currentTarget) ss (wordBytes (popWord verdict domain message sigAt)) evm := by
+  unfold POP_GAS at hgas
+  -- The calldata, written with no message.
+  refine HoareUnder.seq (HoareUnder.of_hoare ((pop_hash h hdom hfork (by omega)).seq
+    ((pop_head h hfork (by omega)).seq (pop_sig h hsig hsigLt hfork (by omega))))) ?_
+  -- The call.
+  refine HoareUnder.seq (pop_call h hfork (by simp [bufferRead_length]) (by simp [bufferRead_length])
+    hcode hpre hdepth (by omega) (by omega)) ?_
+  -- The answer, from each gas and substate after the call.
+  refine HoareUnder.of_exists
+    (R := fun (x : { p : Nat × Substate // gas - 134 - 92 - 462 ≤ p.1 + CALL_COST ∧
+        p.2.logs = substate.logs }) evm =>
+      Known code message (o + 141) [1] 2624 [(0, wordBytes (popWord verdict domain message sigAt))]
+        x.1.1 ((state.recordAccountRead LEANXMSS_VERIFIER_ADDRESS).recordAccountRead
+          message.currentTarget) x.1.2 (wordBytes (popWord verdict domain message sigAt)) evm)
+    (fun _ ⟨g, ss, hg, hl, hk⟩ => ⟨⟨(g, ss), hg, hl⟩, hk⟩) fun x => ?_
+  have hg := x.2.1
+  unfold CALL_COST VERIFIER_GAS at hg
+  refine (HoareUnder.of_hoare (pop_answer h hfork (by omega))).consequence (fun _ hk => hk)
+    fun evm hk => ⟨x.1.1 - 28, x.1.2, ?_, x.2.2, hk⟩
+  unfold POP_COST CALL_COST VERIFIER_GAS
+  omega
+
 end PqRegistrationsFv
