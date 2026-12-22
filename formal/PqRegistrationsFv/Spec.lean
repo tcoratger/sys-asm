@@ -77,7 +77,11 @@ It is `BUILDER_POP_DOMAIN` of the [builder contract][eip-8483].
 def BUILDER_POP_DOMAIN : U256 :=
   0x5654fdebb59ef4357514dda715e61c6b234b1eb45090e015c2c2b3d0d7bac873
 
-/-- The selector of `verify(bytes,bytes,bytes)`, `0xde8f50a1`. -/
+/-- The selector of `verify(bytes,bytes,bytes)`, `0xde8f50a1`.
+
+It is `VERIFY_SELECTOR` of the [pseudocode][eip-8483].
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#add-pq-registration-request -/
 def VERIFY_SELECTOR : ByteArray := ⟨#[0xde, 0x8f, 0x50, 0xa1]⟩
 
 /-! ## Bytes -/
@@ -128,7 +132,9 @@ The request takes `words.length` slots from slot `4 + tail * words.length`.
 
 The words go in order, then the tail grows by one, as in `insert_pq_registration_request`.
 
-The arithmetic is that of words, as in the code. -/
+The arithmetic is that of words, as in the code.
+
+It differs from the EIP only past about `2^254` requests, where the EIP's integers do not wrap. -/
 def insert (words : List U256) (read : U256 → U256) : U256 → U256 :=
   let start := 4 + read 3 * BitVec.ofNat 256 words.length
   let stored := words.zipIdx.foldl (fun r (word, j) => setSlot r (start + BitVec.ofNat 256 j) word)
@@ -141,7 +147,7 @@ When the queue empties, the head and the tail go back to 0.
 
 Otherwise the head moves past the requests taken.
 
-It is the storage part of `dequeue_pq_registration_requests`. -/
+It is the storage part of `dequeue_pq_registration_requests`, when the head is not past the tail. -/
 def afterDequeue (max : Nat) (read : U256 → U256) : U256 → U256 :=
   let next := (read 2).toNat + numDequeued max read
   if next = (read 3).toNat then setSlot (setSlot read 2 0) 3 0
@@ -163,7 +169,9 @@ def afterSystemCall (max : Nat) (input : ByteArray) (read : U256 → U256) : U25
 
 An input returns nothing.
 
-No input returns the records of at most `max` requests from the head, in queue order. -/
+No input returns the records of at most `max` requests from the head, in queue order.
+
+It follows the EIP when the head is not past the tail, which every write of the contracts keeps. -/
 def systemCallOutput (max : Nat) (record : (U256 → U256) → U256 → ByteArray) (input : ByteArray)
     (read : U256 → U256) : ByteArray :=
   if input.size = 0 then taken record read (numDequeued max read) else .empty
@@ -191,6 +199,8 @@ def validatorLog (caller : Address) (pubkey pqData sweep : ByteArray) : ByteArra
   addressBytes caller ++ pubkey ++ pqData ++ sweep
 
 /-- What a call adds to the validator queue: the storage after it and the data of its log.
+
+It is the call of an address other than the system address, whose calls run the system call.
 
 `none` means that the call reverts.
 
@@ -262,6 +272,8 @@ def builderLog (caller : Address) (pubkey pqData : ByteArray) : ByteArray :=
   addressBytes caller ++ pubkey ++ pqData
 
 /-- What a call adds to the builder queue: the storage after it and the data of its log.
+
+It is the call of an address other than the system address, whose calls run the system call.
 
 `none` means that the call reverts.
 
