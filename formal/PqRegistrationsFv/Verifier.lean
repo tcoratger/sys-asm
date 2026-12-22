@@ -30,11 +30,13 @@ def VERIFIER_GAS : Nat := 19847
 
 /-- A call that the contracts make to the verifier.
 
-It has at least the gas of the verifier, and the ABI calldata of `verify(pk, message, sig)`.
+It carries no value, has at least the gas of the verifier, and the ABI calldata of `verify`.
+
+The verifier reverts on a value, so the calls that the assumption covers carry none.
 
 The key and the message have 40 bytes, and the signature 2,264. -/
 def VerifierCall (message : Message fork) (_ : TransactionState) (_ : Substate) : Prop :=
-  VERIFIER_GAS ≤ message.gas ∧ ∃ pk signed sig : ByteArray,
+  message.value = 0 ∧ VERIFIER_GAS ≤ message.gas ∧ ∃ pk signed sig : ByteArray,
     pk.size = 40 ∧ signed.size = 40 ∧ sig.size = 2264 ∧
       message.calldata = verifyCalldata pk signed sig
 
