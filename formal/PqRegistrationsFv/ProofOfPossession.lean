@@ -494,4 +494,30 @@ theorem pop_call {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U256}
     rw [hext, hsize] at hk
     exact hk.mono fun f hf => by rw [List.mem_singleton.mp hf]; exact List.mem_cons_self
 
+/-! ## The answer -/
+
+/-- The check turns the answer into its error word, zero when the verifier answers one, for 28 gas. -/
+theorem pop_answer (h : Relocated code o POP_BLOCK POP_FIXED 0 0) {w : U256}
+    (hfork : .shapella ≤ fork) (hgas : 28 ≤ gas) :
+    Hoare fork (Known code message (o + 141) [1] 2624 [(0, wordBytes w)] gas state substate
+        (wordBytes w))
+      (Known code message (o + 153) [bitwiseOr (bitwiseXor 1#256 w) 0#256] 2624
+        [(0, wordBytes w)] (gas - 28) state substate (wordBytes w)) := by
+  pop_step h [POP_BLOCK, POP_NUMBER, POP_FIXED]
+  -- The size of the return data is the size of the word.
+  refine Triple.seq (Known.of_at fun _ => returndatasize (Nat.le_trans (by decide) hfork)
+    (by evm_codeR h [POP_BLOCK, POP_NUMBER, POP_FIXED])
+    (by evm_codeR h [POP_BLOCK, POP_NUMBER, POP_FIXED]) (by omega)
+    (by simp [STACK_LIMIT])) ?_
+  simp only [size_wordBytes, Nat.add_assoc, Nat.reduceAdd]
+  iterate 8 pop_step h [POP_BLOCK, POP_NUMBER, POP_FIXED]
+  exact Triple.of_imp fun _ hk => hk
+
+/-- The error word is zero exactly when the verifier accepts. -/
+theorem err_eq_zero {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U256} :
+    bitwiseOr (bitwiseXor 1#256 (verdictWord verdict pk m sig)) 0#256 = 0 ↔
+      verdict (verifyCalldata pk (wordBytes m ++ zeros 8) sig) = true := by
+  unfold verdictWord
+  cases verdict (verifyCalldata pk (wordBytes m ++ zeros 8) sig) <;> decide
+
 end PqRegistrationsFv
