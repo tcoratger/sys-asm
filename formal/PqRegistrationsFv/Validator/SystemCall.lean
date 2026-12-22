@@ -581,4 +581,41 @@ theorem spec_systemCall
     · simp only [hst, afterSystemCall, hsz, ↓reduceIte, ← hr]
       exact hw₁
 
+/-- The validator contract address is not a precompile. -/
+theorem addedAt_VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS :
+    Precompiles.addedAt VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS.toU256.toNat =
+      none := by
+  rw [VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat]
+  rfl
+
+/-- From Glamsterdam, the system call of a block to the contract takes its requests. -/
+theorem systemCall_validator
+    {env : BlockEnvironment fork} {block : EthLib.Execution.State.BlockState} {data : ByteArray}
+    (hfork : .glamsterdam ≤ fork)
+    (hcode : (TransactionState.ofBlock block).getAccountCode
+        VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = .ok CODE)
+    (hbounded : data.size = 0 →
+      QueueBounded (storageOf (.ofBlock block) VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
+    (hdata : data.size < 2 ^ 256) :
+    ∃ out, EthLib.Execution.Blocks.systemCall env block VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS data =
+        .ok out ∧
+      out.error = none ∧
+      out.returnData = systemCallOutput MAX_REQUESTS_PER_BLOCK validatorRecord data
+        (storageOf (.ofBlock block) VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS) ∧
+      WritesStorage VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
+        (afterSystemCall MAX_REQUESTS_PER_BLOCK data
+          (storageOf (.ofBlock block) VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
+        (.ofBlock block) out.postState :=
+  EthLib.Execution.Blocks.SystemContract.systemCall_of_writesStorage (P := fun r => data.size = 0 → QueueBounded r) _ _
+    (Nat.le_trans (by decide) hfork) (fun _ => supportedCode_CODE) hcode
+    (by simp [CODE, CODE_SIZE, NatCode.size_ofNat])
+    addedAt_VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS delegatedAddress_CODE hbounded
+    fun message state substate hcaller htarget hstatic _ hdata' hgas hacc hread => by
+      rw [← htarget, ← hdata']
+      have h := spec_systemCall (gas := message.gas) (substate := substate) (returnData := .empty)
+        (Nat.le_trans (by decide) hfork) hcaller hstatic
+        (htarget ▸ hacc) (fun hz => htarget ▸ hread (hdata' ▸ hz)) (hdata' ▸ hdata)
+        (by have := storageGasScale_le fork; simp only [hgas, EthLib.Execution.Blocks.SYSTEM_TRANSACTION_GAS]; omega)
+      exact Spec.consequence h (fun _ h => h) fun _ ⟨h1, h2, h3, _⟩ => ⟨h1, h2, h3⟩
+
 end PqRegistrationsFv.Validator
