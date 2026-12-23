@@ -37,3 +37,4 @@ public import PqRegistrationsFv.Builder.Live
 public import PqRegistrationsFv.LiveMeter
 public import PqRegistrationsFv.Validator.LiveMeter
 public import PqRegistrationsFv.Builder.LiveMeter
+public import PqRegistrationsFv.Fifo
