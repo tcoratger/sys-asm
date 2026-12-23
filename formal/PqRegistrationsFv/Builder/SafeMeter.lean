@@ -317,40 +317,73 @@ theorem noCode_builder {meter : Nat} {held : GasMeter.gasHeld meter ≤ message.
 
 /-- Safety for the meter that the fork runs: one counter before Glamsterdam, state gas from it. -/
 theorem add_safe_builder_fork {verdict effective : ByteArray → Bool}
+    -- The fork is Shapella or later: the code uses PUSH0, which Shapella brings.
     (hfork : .shapella ≤ fork)
+    -- The message runs the builder runtime code, at an address that is no precompile.
     (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
+    -- The caller is any address but the system address, whose call drains the queue.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The input has fewer than `2^256` bytes, so CALLDATASIZE pushes its exact size.
     (hdata : message.calldata.size < 2 ^ 256)
+    -- The verifier address holds the verifier code, whose verdict the call sees, or no code.
+    -- With no code there, the call sees every signature refused.
     (hver : VerifierAt state verdict effective)
+    -- The verifier code, when it ends with no error, returns its verdict on the input.
     (hV : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
       .ok Verifier.CODE → VerifierSound fork verdict)
+    -- No precompile answers at the verifier address, as in every real block.
     (hpre : NoPrecompileAtVerifier message) :
+    -- Under the meter of the fork: one gas counter before Glamsterdam, EIP-8037 from it.
+    -- Take any meter that holds at most the gas of the message.
     withForkMeter fork fun Meter => ∀ (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas)
+      -- Take any frame that the message ends with.
       ended, processMessage fork message state substate meter held = .ok ended →
+        -- With no error, the EIP accepts the call, and the frame made its writes and log.
+        -- With an error, the state reads as before the call.
         AddSafe (addB effective message state) message state substate ended.val :=
   withForkMeter_of fun _ _ _ _ _ _ hrun =>
     add_safe_builder_meter hfork hcode hself hcaller hdata hver hV hpre hrun
 
 /-- A static call that ends has an error, under the meter that the fork runs. -/
-theorem static_builder_fork (hfork : .shapella ≤ fork)
+theorem static_builder_fork
+    -- The fork is Shapella or later: the code uses PUSH0, which Shapella brings.
+    (hfork : .shapella ≤ fork)
+    -- The message runs the builder runtime code, at an address that is no precompile.
     (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
+    -- The caller is any address but the system address, whose call drains the queue.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The call is static, so it may not write storage.
     (hstatic : message.isStatic = true) :
+    -- Under the meter of the fork: one gas counter before Glamsterdam, EIP-8037 from it.
+    -- Take any meter that holds at most the gas of the message.
     withForkMeter fork fun Meter => ∀ (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas)
+      -- Take any frame that the message ends with.
       ended, processMessage fork message state substate meter held = .ok ended →
+        -- That frame has an error.
         ended.val.error ≠ none :=
   withForkMeter_of fun _ _ _ _ _ _ hrun =>
     static_builder_meter hfork hcode hself hcaller hstatic hrun
 
 /-- With no code at the verifier, every call that ends has an error, under the fork's meter. -/
-theorem noCode_builder_fork (hfork : .shapella ≤ fork)
+theorem noCode_builder_fork
+    -- The fork is Shapella or later: the code uses PUSH0, which Shapella brings.
+    (hfork : .shapella ≤ fork)
+    -- The message runs the builder runtime code, at an address that is no precompile.
     (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
+    -- The caller is any address but the system address, whose call drains the queue.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The input has fewer than `2^256` bytes, so CALLDATASIZE pushes its exact size.
     (hdata : message.calldata.size < 2 ^ 256)
+    -- The verifier address holds no code.
     (hnone : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok .empty)
+    -- No precompile answers at the verifier address, as in every real block.
     (hpre : NoPrecompileAtVerifier message) :
+    -- Under the meter of the fork: one gas counter before Glamsterdam, EIP-8037 from it.
+    -- Take any meter that holds at most the gas of the message.
     withForkMeter fork fun Meter => ∀ (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas)
+      -- Take any frame that the message ends with.
       ended, processMessage fork message state substate meter held = .ok ended →
+        -- That frame has an error.
         ended.val.error ≠ none :=
   withForkMeter_of fun _ _ _ _ _ _ hrun =>
     noCode_builder_meter hfork hcode hself hcaller hdata hnone hpre hrun

@@ -266,14 +266,26 @@ theorem add_safe_validator_xmss {effective : ByteArray → Bool} {meter : Nat}
 
 /-- Safety with the leanXMSS verifier, under the meter that the fork runs. -/
 theorem add_safe_validator_xmss_fork {effective : ByteArray → Bool}
+    -- The fork is Shapella or later: the code uses PUSH0, which Shapella brings.
     (hfork : .shapella ≤ fork)
+    -- The message runs the validator runtime code, at an address that is no precompile.
     (hcode : message.code = Validator.CODE) (hself : precompileAddress fork message = none)
+    -- The caller is any address but the system address, whose call drains the queue.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The input has fewer than `2^256` bytes, so CALLDATASIZE pushes its exact size.
     (hdata : message.calldata.size < 2 ^ 256)
+    -- The verifier address holds the verifier code, whose verdict the call sees, or no code.
+    -- With no code there, the call sees every signature refused.
     (hver : VerifierAt state xmssVerdict effective)
+    -- No precompile answers at the verifier address, as in every real block.
     (hpre : NoPrecompileAtVerifier message) :
+    -- Under the meter of the fork: one gas counter before Glamsterdam, EIP-8037 from it.
+    -- Take any meter that holds at most the gas of the message.
     withForkMeter fork fun Meter => ∀ (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas)
+      -- Take any frame that the message ends with.
       ended, processMessage fork message state substate meter held = .ok ended →
+        -- With no error, the EIP accepts the call, and the frame made its writes and log.
+        -- With an error, the state reads as before the call.
         AddSafe (addV effective message state) message state substate ended.val :=
   withForkMeter_of fun _ _ _ _ _ _ hrun =>
     add_safe_validator_xmss_meter hfork hcode hself hcaller hdata hver hpre hrun
@@ -387,14 +399,26 @@ theorem add_safe_builder_xmss {effective : ByteArray → Bool} {meter : Nat}
 
 /-- Safety with the leanXMSS verifier, under the meter that the fork runs. -/
 theorem add_safe_builder_xmss_fork {effective : ByteArray → Bool}
+    -- The fork is Shapella or later: the code uses PUSH0, which Shapella brings.
     (hfork : .shapella ≤ fork)
+    -- The message runs the builder runtime code, at an address that is no precompile.
     (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
+    -- The caller is any address but the system address, whose call drains the queue.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The input has fewer than `2^256` bytes, so CALLDATASIZE pushes its exact size.
     (hdata : message.calldata.size < 2 ^ 256)
+    -- The verifier address holds the verifier code, whose verdict the call sees, or no code.
+    -- With no code there, the call sees every signature refused.
     (hver : VerifierAt state xmssVerdict effective)
+    -- No precompile answers at the verifier address, as in every real block.
     (hpre : NoPrecompileAtVerifier message) :
+    -- Under the meter of the fork: one gas counter before Glamsterdam, EIP-8037 from it.
+    -- Take any meter that holds at most the gas of the message.
     withForkMeter fork fun Meter => ∀ (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas)
+      -- Take any frame that the message ends with.
       ended, processMessage fork message state substate meter held = .ok ended →
+        -- With no error, the EIP accepts the call, and the frame made its writes and log.
+        -- With an error, the state reads as before the call.
         AddSafe (addB effective message state) message state substate ended.val :=
   withForkMeter_of fun _ _ _ _ _ _ hrun =>
     add_safe_builder_xmss_meter hfork hcode hself hcaller hdata hver hpre hrun

@@ -673,11 +673,16 @@ theorem popHash_eq (hsize : 88 ≤ message.calldata.size) :
 
 /-- The validator check calls the verifier on the calldata of the EIP. -/
 theorem pop_calldata_validator (hsize : message.calldata.size = 2394) :
+    -- Left: the calldata that the code builds for the verifier, for any domain word.
     verifyCalldata (popKey message) (wordBytes (popHash domain message) ++ zeros 8)
         (popSig message 130) =
+      -- Right: the ABI call of the verify function that the EIP specifies.
+      -- Its first argument is the leanXMSS key, bytes 48 to 88 of the input.
       verifyCalldata ((message.calldata.extract 48 128).extract 0 40)
+        -- Its second argument is the proof-of-possession message over the chain id and both keys.
         (popMessage domain (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
           (message.calldata.extract 0 48) ((message.calldata.extract 48 128).extract 0 40))
+        -- Its third argument is the signature, bytes 130 to 2,394.
         (message.calldata.extract 130 2394) := by
   have hkey : popKey message = (message.calldata.extract 48 128).extract 0 40 := by
     rw [popKey, read_eq_extract (by omega), ByteArray.extract_extract]
@@ -686,11 +691,16 @@ theorem pop_calldata_validator (hsize : message.calldata.size = 2394) :
 
 /-- The builder check calls the verifier on the calldata of the EIP. -/
 theorem pop_calldata_builder (hsize : message.calldata.size = 2352) :
+    -- Left: the calldata that the code builds for the verifier, for any domain word.
     verifyCalldata (popKey message) (wordBytes (popHash domain message) ++ zeros 8)
         (popSig message 88) =
+      -- Right: the ABI call of the verify function that the EIP specifies.
+      -- Its first argument is the leanXMSS key, bytes 48 to 88 of the input.
       verifyCalldata (message.calldata.extract 48 88)
+        -- Its second argument is the proof-of-possession message over the chain id and both keys.
         (popMessage domain (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
           (message.calldata.extract 0 48) (message.calldata.extract 48 88))
+        -- Its third argument is the signature, bytes 88 to 2,352.
         (message.calldata.extract 88 2352) := by
   have hkey : popKey message = message.calldata.extract 48 88 := by
     rw [popKey, read_eq_extract (by omega)]
