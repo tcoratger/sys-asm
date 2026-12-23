@@ -3,7 +3,7 @@ module
 public import PqRegistrationsFv.Validator.Add
 public import PqRegistrationsFv.Builder.Add
 public import PqRegistrationsFv.Validator.SafeMeter
-public import PqRegistrationsFv.Builder.Safe
+public import PqRegistrationsFv.Builder.SafeMeter
 public import LeanXmssFv.Calls
 
 /-!
@@ -339,6 +339,31 @@ theorem spec_add_xmss
   (spec_add hfork hcaller hstatic hacc hcode hpre hdepth hdata hgas hlt).runFrame
     (meets_verifies_xmss hfork bound) start within
 
+/-- **T1 with the leanXMSS verifier, any meter.** A call that ends with no error is one the EIP
+accepts.
+
+The verifier address holds the vendored verifier or no code; nothing else on the verifier. -/
+theorem add_safe_builder_xmss_meter {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    {effective : ByteArray → Bool} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- A fork with PUSH0, SHL and SHR.
+    (hfork : .shapella ≤ fork)
+    -- The message runs the contract, and its code address is no precompile.
+    (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
+    -- The system address runs the system call instead.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- CALLDATASIZE pushes the size of the input modulo `2^256`.
+    (hdata : message.calldata.size < 2 ^ 256)
+    -- The verifier address holds the leanXMSS verifier, or no code.
+    (hver : VerifierAt state xmssVerdict effective)
+    -- No precompile answers in place of the verifier.
+    (hpre : NoPrecompileAtVerifier message)
+    -- The message ends with the frame `ended`.
+    (hrun : processMessage fork message state substate meter held = .ok ended) :
+    AddSafe (addB effective message state) message state substate ended.val :=
+  add_safe_builder_meter hfork hcode hself hcaller hdata hver (fun _ => verifierSound_xmss hfork)
+    hpre hrun
+
 /-- **T1 with the leanXMSS verifier.** A call that ends with no error is one the EIP accepts.
 
 The verifier address holds the vendored verifier or no code; nothing else on the verifier. -/
@@ -360,7 +385,20 @@ theorem add_safe_builder_xmss {effective : ByteArray → Bool} {meter : Nat}
     -- The message ends with the frame `ended`.
     (hrun : processMessage fork message state substate meter held = .ok ended) :
     AddSafe (addB effective message state) message state substate ended.val :=
-  add_safe_builder hfork hcode hself hcaller hdata hver (fun _ => verifierSound_xmss hfork) hpre
-    hrun
+  add_safe_builder_xmss_meter hfork hcode hself hcaller hdata hver hpre hrun
+
+/-- T1 with the leanXMSS verifier, under the meter that the fork runs. -/
+theorem add_safe_builder_xmss_fork {effective : ByteArray → Bool}
+    (hfork : .shapella ≤ fork)
+    (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    (hdata : message.calldata.size < 2 ^ 256)
+    (hver : VerifierAt state xmssVerdict effective)
+    (hpre : NoPrecompileAtVerifier message) :
+    withForkMeter fork fun Meter => ∀ (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas)
+      ended, processMessage fork message state substate meter held = .ok ended →
+        AddSafe (addB effective message state) message state substate ended.val :=
+  withForkMeter_of fun _ _ _ _ _ _ hrun =>
+    add_safe_builder_xmss_meter hfork hcode hself hcaller hdata hver hpre hrun
 
 end PqRegistrationsFv.Builder

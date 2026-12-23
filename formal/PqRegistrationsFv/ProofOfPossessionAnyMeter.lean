@@ -9,7 +9,6 @@ public import PqRegistrationsFv.AnyMeter
 - GAS pushes the gas left of the meter, and the call runs on the frame itself.
 - The frame after the call knows the word at 0, as a counter of any gas.
 - When the error word is zero, the verdict accepts the calldata and the call wrote nothing.
-- With one counter of gas, the same holds, as a special case.
 -/
 
 @[expose] public section
@@ -248,56 +247,5 @@ theorem pop_call_verifier_meter {verdict effective : ByteArray → Bool} {pk sig
     refine ⟨after, _, w, _, _, _, KnownAny.of_counter hw, fun he => absurd he ?_, w2, hs2⟩
     rw [a12, hout']
     exact errWord_empty_ne
-
-/-! ## With one counter of gas -/
-
-/-- GAS, then the call to the verifier address, whatever its code, in a run with no error.
-
-The run goes on from a frame after the call that knows the word at 0. -/
-theorem pop_call_any (h : Relocated code o POP_BLOCK POP_FIXED 0 0) (hfork : .shapella ≤ fork)
-    {facts : List (Nat × ByteArray)} {bound : Nat} {runChild : MessageRunner fork Nat bound}
-    {m s : Evm fork Nat}
-    (hk : Known code message (o + 139) preCallStack 2592 facts gas state substate returnData m)
-    (within : GasMeter.gasHeld m.gas ≤ bound)
-    (hs : runFrame (step fork) (step_decreases fork) bound runChild m within = .ok s)
-    (hok : s.error = none) :
-    ∃ m2, (∃ f w g' S' ss' rd',
-        Known code message (o + 141) [f] 2624 [(0, wordBytes w)] g' S' ss' rd' m2) ∧
-      ∃ within' : GasMeter.gasHeld m2.gas ≤ bound,
-        runFrame (step fork) (step_decreases fork) bound runChild m2 within' = .ok s := by
-  obtain ⟨m2, ⟨f, w, S', ss', rd', hk2⟩, w2, hs2⟩ :=
-    pop_call_any_meter h hfork (Known.any hk) within hs hok
-  exact ⟨m2, ⟨f, w, _, S', ss', rd', hk2.nat⟩, w2, hs2⟩
-
-/-- GAS, then the call to the verifier, which holds the verifier code or no code.
-
-In a run with no error, the run goes on from a frame after the call that knows the word at 0.
-When its error word is zero, the verdict accepts the calldata, and the call wrote nothing. -/
-theorem pop_call_verifier {verdict effective : ByteArray → Bool} {pk sig : ByteArray} {mw : U256}
-    (h : Relocated code o POP_BLOCK POP_FIXED 0 0) (hfork : .shapella ≤ fork)
-    (hpk : pk.size = 40) (hsz : sig.size = 2264)
-    (hver : VerifierAt state verdict effective)
-    (hV : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
-      .ok Verifier.CODE → VerifierSound fork verdict)
-    (hpre : NoPrecompileAtVerifier message)
-    {bound : Nat} {m s : Evm fork Nat}
-    (hk : Known code message (o + 139) preCallStack 2592 [(0, callBytes pk mw sig)] gas state
-      substate returnData m)
-    (within : GasMeter.gasHeld m.gas ≤ bound)
-    (hs : runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) m within =
-      .ok s)
-    (hok : s.error = none) :
-    ∃ m2 f w g' S' ss' rd',
-      Known code message (o + 141) [f] 2624 [(0, wordBytes w)] g' S' ss' rd' m2 ∧
-      (errWord f rd' w = 0 →
-        effective (verifyCalldata pk (wordBytes mw ++ zeros 8) sig) = true ∧
-          S' = (state.recordAccountRead LEANXMSS_VERIFIER_ADDRESS).recordAccountRead
-            message.currentTarget ∧ ss'.logs = substate.logs) ∧
-      ∃ within' : GasMeter.gasHeld m2.gas ≤ bound,
-        runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) m2 within' =
-          .ok s := by
-  obtain ⟨m2, f, w, S', ss', rd', hk2, hgood, w2, hs2⟩ :=
-    pop_call_verifier_meter h hfork hpk hsz hver hV hpre (Known.any hk) within hs hok
-  exact ⟨m2, f, w, _, S', ss', rd', hk2.nat, hgood, w2, hs2⟩
 
 end PqRegistrationsFv

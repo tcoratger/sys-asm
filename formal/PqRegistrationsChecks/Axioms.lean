@@ -279,6 +279,54 @@ info: 'PqRegistrationsFv.Validator.add_safe_validator_xmss_fork' depends on axio
 #print axioms PqRegistrationsFv.Validator.add_safe_validator_xmss_fork
 
 /--
+info: 'PqRegistrationsFv.Builder.add_safe_builder_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.add_safe_builder_meter
+
+/--
+info: 'PqRegistrationsFv.Builder.static_builder_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.static_builder_meter
+
+/--
+info: 'PqRegistrationsFv.Builder.noCode_builder_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.noCode_builder_meter
+
+/--
+info: 'PqRegistrationsFv.Builder.add_safe_builder_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.add_safe_builder_fork
+
+/--
+info: 'PqRegistrationsFv.Builder.static_builder_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.static_builder_fork
+
+/--
+info: 'PqRegistrationsFv.Builder.noCode_builder_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.noCode_builder_fork
+
+/--
+info: 'PqRegistrationsFv.Builder.add_safe_builder_xmss_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.add_safe_builder_xmss_meter
+
+/--
+info: 'PqRegistrationsFv.Builder.add_safe_builder_xmss_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.add_safe_builder_xmss_fork
+
+/--
 info: 'PqRegistrationsFv.decode_verifyCalldata' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in

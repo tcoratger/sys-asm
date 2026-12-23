@@ -45,19 +45,6 @@ theorem KnownAny.of_counter {m : Evm fork M} {gas g : Nat}
   obtain ⟨⟨a1, a2, a3, a4, a5, a6, -, a8, a9, a10, a11, a12, a13⟩, b⟩ := h
   exact fun _ => ⟨⟨a1, a2, a3, a4, a5, a6, rfl, a8, a9, a10, a11, a12, a13⟩, b⟩
 
-/-- A counter frame that knows ranges of memory does so with any gas. -/
-theorem Known.any {m : Evm fork Nat} {g : Nat}
-    (h : Known code message pc stack size facts g state substate returnData m) :
-    KnownAny code message pc stack size facts state substate returnData m := by
-  obtain ⟨⟨a1, a2, a3, a4, a5, a6, -, a8, a9, a10, a11, a12, a13⟩, b⟩ := h
-  exact fun _ => ⟨⟨a1, a2, a3, a4, a5, a6, rfl, a8, a9, a10, a11, a12, a13⟩, b⟩
-
-/-- A counter frame that knows ranges of memory with any gas does so with its own gas. -/
-theorem KnownAny.nat {m : Evm fork Nat}
-    (h : KnownAny code message pc stack size facts state substate returnData m) :
-    Known code message pc stack size facts m.gas state substate returnData m :=
-  h m.gas
-
 omit [GasMeter M] in
 /-- A frame of a code under one counter is a frame of it under every counter. -/
 theorem At.counter {m : Evm fork M} {gas g : Nat}

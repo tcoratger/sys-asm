@@ -24,6 +24,7 @@ public import PqRegistrationsFv.ProofOfPossessionAnyMeter
 public import PqRegistrationsFv.Validator.Safe
 public import PqRegistrationsFv.Validator.SafeMeter
 public import PqRegistrationsFv.Builder.Safe
+public import PqRegistrationsFv.Builder.SafeMeter
 public import PqRegistrationsFv.Xmss
 public import PqRegistrationsFv.Live
 public import PqRegistrationsFv.Validator.Live
