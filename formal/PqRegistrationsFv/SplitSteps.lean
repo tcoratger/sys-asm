@@ -77,6 +77,20 @@ def AtS (code : ByteArray) (message : Message fork) (pc : Nat) (stack : List U25
     (k E : Nat) (evm : Evm fork StateGasMeter) : Prop :=
   AtF code message pc stack size evm ∧ Budget k E evm.gas
 
+/-- A frame of `AtS` keeps it on a smaller budget of execution gas. -/
+theorem AtS.mono {k E E' : Nat} {evm : Evm fork StateGasMeter}
+    (h : AtS code message pc stack size k E evm) (hE : E' ≤ E) :
+    AtS code message pc stack size k E' evm :=
+  ⟨h.1, by have := h.2.1; omega, by have := h.2.2; omega⟩
+
+/-- A triple from a frame of `AtS` holds from more execution gas, and a memory size equal to it.
+
+It lets a run name its memory size and its budget by numbers again. -/
+theorem AtS.reset {k E E' size' : Nat} {Q : Evm fork StateGasMeter → Prop}
+    (hs : size = size') (hE : E' ≤ E) (h : Hoare fork (AtS code message pc stack size' k E') Q) :
+    Hoare fork (AtS code message pc stack size k E) Q :=
+  Triple.consequence h (fun _ h' => hs ▸ h'.mono hE) fun _ h' => h'
+
 /-- A charge of execution gas within the gas left takes it from the gas left only. -/
 theorem StateGasMeter.charge_of_le {meter : StateGasMeter} {cost : Nat}
     (h : cost ≤ meter.gasLeft) :
@@ -504,16 +518,16 @@ theorem lift_split (hfork : .glamsterdam ≤ fork) {P Q : Evm fork Nat → Prop}
       omega
     exact absurd hfail (processRunner_ne_error_meter hsh bound lt fits e hS)
 
-/-- A meter with the ledger, the grant and the committed spill of a start with no spill.
+/-- A meter with the ledger, the grant and the committed spill of a start.
 
-Over the same fresh slots, its reservoir is at least that of the start. -/
+Over the same fresh slots, its reservoir is at least that of the start, less its spill. -/
 theorem reservoir_le_of_ledger {meter m : StateGasMeter} {n : Nat}
     (hl : m.stateGasUsed - STORAGE_SET_STATE_GAS * (n : Int) =
       meter.stateGasUsed - STORAGE_SET_STATE_GAS * (n : Int))
-    (hk : GrantKept meter m) (hspill : meter.spill = 0) : meter.reservoir ≤ m.reservoir := by
+    (hk : GrantKept meter m) : meter.reservoir - meter.spill ≤ m.reservoir := by
   obtain ⟨hg, hc⟩ := hk
   unfold StateGasMeter.stateGasUsed at hl
-  rw [hg, hc, hspill] at hl
+  rw [hg, hc] at hl
   omega
 
 end PqRegistrationsFv

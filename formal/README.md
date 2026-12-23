@@ -97,9 +97,8 @@ They are `propext`, `Classical.choice` and `Quot.sound` at most.
   The execution gas left must cover 110,000 (validator) or 100,000 (builder).
   With the reservoir, it must also cover six (validator) or five (builder) new slots of 97,920.
   That is `110000 + 6 * 97920 = 697520` and `100000 + 5 * 97920 = 589600` in all.
-  The split bound assumes that no state gas has spilled into the gas left at the start.
-  A message starts with no spill.
-  So the bound holds of every message, from its own gas and reservoir.
+  From any meter, the state gas already spilled into the gas left does not count in the reservoir.
+  A message starts with no spill, so for a message the bound reads on its own gas and reservoir.
 - **Calls that liveness excludes.** Liveness assumes a call that is not static.
   It also assumes an existing contract account and a depth below 1,024.
   A call with value must move its ether.
