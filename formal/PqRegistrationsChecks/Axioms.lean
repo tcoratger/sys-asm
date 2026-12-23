@@ -159,6 +159,18 @@ info: 'PqRegistrationsFv.Builder.processCreateMessage_predeploy' depends on axio
 #print axioms PqRegistrationsFv.Builder.processCreateMessage_predeploy
 
 /--
+info: 'PqRegistrationsFv.Validator.runFrame_factory' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.runFrame_factory
+
+/--
+info: 'PqRegistrationsFv.Builder.runFrame_factory' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.runFrame_factory
+
+/--
 info: 'PqRegistrationsFv.Validator.add_safe_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in

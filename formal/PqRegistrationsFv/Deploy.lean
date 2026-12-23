@@ -4,6 +4,7 @@ public import PqRegistrationsFv.Constructor
 public import PqRegistrationsFv.Spec
 public import EthLib.Execution.Proofs.Evm.Logic.Deposit
 public import EthLib.Execution.Evm.Call.ContractAddress
+public import EthLib.Execution.Proofs.Evm.Eip7997Factory
 import EthLib.Execution.Proofs.Evm.Call.StorageInvariant
 import EthLib.Execution.Proofs.State.Tracker
 
@@ -13,7 +14,7 @@ import EthLib.Execution.Proofs.State.Tracker
 - A creation that runs either initcode with no value and enough gas deploys the runtime code.
 - The forks are Shapella up to Glamsterdam, where the deposit pays 200 gas a byte.
 - With the salt of EIP-8483, the CREATE2 address of the factory of EIP-7997 is the EIP-8483 address.
-- The factory's own run up to its CREATE2 is not covered.
+- A call to that factory with the salt and either initcode deploys the runtime code there.
 -/
 
 @[expose] public section
@@ -23,17 +24,11 @@ namespace PqRegistrationsFv
 open EthLib.Base (Address Fork U256)
 open EthLib.Execution.Evm
 open EthLib.Execution.Evm.Logic
-open EthLib.Execution.State (TransactionState EMPTY_CODE_HASH)
+open EthLib.Execution.State (TransactionState EMPTY_CODE_HASH MAX_NONCE)
+open EthLib.Execution.Evm.DeterministicFactory
+  (FACTORY_ADDRESS runFrame_deploys gasBeforeCreate2 create2Price gasToReturn)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 open GasCosts (CODE_DEPOSIT_PER_BYTE)
-
-/-- The address of the deterministic CREATE2 factory, `0x4e59b44847b379578588920cA78FbF26c0B4956C`.
-
-It is the address of the factory in [EIP-7997][eip-7997].
-
-[eip-7997]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7997.md#specification -/
-def FACTORY_ADDRESS : Address :=
-  Address.ofNat 0x4e59b44847b379578588920cA78FbF26c0B4956C
 
 variable {fork : Fork}
 
@@ -184,6 +179,97 @@ theorem processCreateMessage_predeploy (hfork : .shapella ≤ fork)
   rw [← create2Address_eq, ← htarget]
   exact processCreateMessage_getAccountCode hfork hglam hcode hcodeAddress hv hgas
 
+/-- The gas of a call to the factory that deploys the validator contract: 143566.
+
+The factory pays 145 up to its CREATE2, then 32144 for it.
+It passes on all but a 64th of the 111277 left, which covers the 109539 of the creation. -/
+def FACTORY_GAS : Nat := 143566
+
+/-- The call data of the factory, the salt then the initcode, has 597 bytes. -/
+private theorem size_calldata : (wordBytes SALT ++ INITCODE).size = 597 := by decide +kernel
+
+/-- Its first 32 bytes are the salt. -/
+private theorem loadWord_calldata : loadWord (wordBytes SALT ++ INITCODE) 0 32 = SALT := by
+  decide +kernel
+
+/-- The rest is the initcode. -/
+private theorem extract_calldata : (wordBytes SALT ++ INITCODE).extract 32 597 = INITCODE := by
+  decide +kernel
+
+/-- **The factory deploys the validator contract at its EIP-8483 address.**
+
+From Shapella to before Glamsterdam, a call to the factory of EIP-7997 with the salt and the
+initcode, no value and enough gas returns the EIP-8483 address.
+The account at that address then holds exactly the runtime code. -/
+theorem runFrame_factory (hfork : .shapella ≤ fork) (hglam : fork < .glamsterdam)
+    {message : Message fork} {gas : Nat} {state : TransactionState} {substate : Substate}
+    {returnData : ByteArray}
+    -- The frame runs at the address of the factory.
+    (hfactory : message.currentTarget = FACTORY_ADDRESS)
+    -- Its call data is the salt as 32 bytes, then the initcode.
+    (hcalldata : message.calldata = wordBytes SALT ++ INITCODE)
+    -- It may change the state, and carries no value.
+    (hstatic : message.isStatic = false) (hv : message.value = 0)
+    -- The nonce of the factory is not `2^64 - 1`.
+    (hnonce : (state.getAccount FACTORY_ADDRESS).nonce ≠ MAX_NONCE)
+    -- The depth of the frame leaves room for one more frame.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The EIP-8483 address holds no code and a nonce of 0, as EIP-684 asks.
+    (hdeploy : state.accountDeployable VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = true)
+    -- The frame has enough gas.
+    (hgas : FACTORY_GAS ≤ gas)
+    -- The bound on the gas of messages, and a frame of the factory at its start.
+    {bound : Nat} {evm : Evm fork Nat}
+    (hat : At DeterministicFactory.runtimeCode message 0 [] .empty gas state substate returnData
+      evm)
+    (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    -- The run of the frame stops with no error.
+    ∃ stopped, runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) evm
+        within = .ok stopped ∧
+      stopped.running = false ∧
+      stopped.error = none ∧
+      -- It returns the 20 bytes of the EIP-8483 address.
+      stopped.output = { data := VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS.toArray } ∧
+      -- The account at that address holds the runtime code.
+      stopped.state.getAccountCode VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
+        .ok CODE := by
+  -- The call data has the salt, then the initcode.
+  have hsize : message.calldata.size = 597 := by rw [hcalldata]; exact size_calldata
+  have hsalt : loadWord message.calldata 0 32 = SALT := by rw [hcalldata]; exact loadWord_calldata
+  have hinitcode : message.calldata.extract 32 message.calldata.size = INITCODE := by
+    rw [hsize, hcalldata]; exact extract_calldata
+  -- So the gas of the factory and the bound on the initcode are those of its size.
+  have hnotglam : ¬fork ≥ .glamsterdam := Nat.not_le.mpr hglam
+  have before : gasBeforeCreate2 message = 145 := by
+    simp only [gasBeforeCreate2, hsize]; decide +kernel
+  have price : create2Price fork message = 32144 := by
+    simp only [create2Price, createBaseCost, hnotglam, hfork, hsize, ite_true, ite_false]
+    decide +kernel
+  have after : gasToReturn message = 44 := by
+    simp only [gasToReturn, hsize]; decide +kernel
+  have hinit : (maxInitCodeSize fork).all (message.calldata.size - 32 ≤ ·) := by
+    simp only [maxInitCodeSize, hnotglam, hfork, hsize, ite_true, ite_false]
+    decide +kernel
+  -- The CREATE2 address is the EIP-8483 address.
+  have haddress : create2Address FACTORY_ADDRESS (loadWord message.calldata 0 32)
+      (message.calldata.extract 32 message.calldata.size) =
+      VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS := by
+    rw [hsalt, hinitcode]; exact create2Address_eq
+  unfold FACTORY_GAS at hgas
+  exact runFrame_deploys (Nat.le_trans (by decide) hfork) hglam hfactory (by omega) (by omega)
+    hstatic hinit (by rw [hv, BitVec.le_def]; exact Nat.zero_le _) hnonce hdepth haddress hdeploy
+    (by decide +kernel) (by rw [before, price, after]; omega)
+    -- The creation that CREATE2 sends runs the initcode with no value and enough gas.
+    (fun _ created _ _ _ _ htarget hmsgGas _ hvalue _ hcode _ hcodeAddress _ _ _ _ _ => by
+      obtain ⟨ended, hrun, herr, hdeployed⟩ := processCreateMessage_getAccountCode
+        (state := created) hfork hglam (hcode.trans hinitcode) hcodeAddress (hvalue.trans hv)
+        (by
+          rw [hmsgGas, before, price]
+          simp only [DEPLOY_GAS, INITCODE_GAS, CODE_SIZE, CODE_DEPOSIT_PER_BYTE]
+          omega)
+      exact ⟨ended, hrun, herr, htarget ▸ hdeployed⟩)
+    hat within
+
 end Validator
 
 namespace Builder
@@ -321,6 +407,97 @@ theorem processCreateMessage_predeploy (hfork : .shapella ≤ fork)
         .ok CODE := by
   rw [← create2Address_eq, ← htarget]
   exact processCreateMessage_getAccountCode hfork hglam hcode hcodeAddress hv hgas
+
+/-- The gas of a call to the factory that deploys the builder contract: 129298.
+
+The factory pays 133 up to its CREATE2, then 32128 for it.
+It passes on all but a 64th of the 97037 left, which covers the 95521 of the creation. -/
+def FACTORY_GAS : Nat := 129298
+
+/-- The call data of the factory, the salt then the initcode, has 527 bytes. -/
+private theorem size_calldata : (wordBytes SALT ++ INITCODE).size = 527 := by decide +kernel
+
+/-- Its first 32 bytes are the salt. -/
+private theorem loadWord_calldata : loadWord (wordBytes SALT ++ INITCODE) 0 32 = SALT := by
+  decide +kernel
+
+/-- The rest is the initcode. -/
+private theorem extract_calldata : (wordBytes SALT ++ INITCODE).extract 32 527 = INITCODE := by
+  decide +kernel
+
+/-- **The factory deploys the builder contract at its EIP-8483 address.**
+
+From Shapella to before Glamsterdam, a call to the factory of EIP-7997 with the salt and the
+initcode, no value and enough gas returns the EIP-8483 address.
+The account at that address then holds exactly the runtime code. -/
+theorem runFrame_factory (hfork : .shapella ≤ fork) (hglam : fork < .glamsterdam)
+    {message : Message fork} {gas : Nat} {state : TransactionState} {substate : Substate}
+    {returnData : ByteArray}
+    -- The frame runs at the address of the factory.
+    (hfactory : message.currentTarget = FACTORY_ADDRESS)
+    -- Its call data is the salt as 32 bytes, then the initcode.
+    (hcalldata : message.calldata = wordBytes SALT ++ INITCODE)
+    -- It may change the state, and carries no value.
+    (hstatic : message.isStatic = false) (hv : message.value = 0)
+    -- The nonce of the factory is not `2^64 - 1`.
+    (hnonce : (state.getAccount FACTORY_ADDRESS).nonce ≠ MAX_NONCE)
+    -- The depth of the frame leaves room for one more frame.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The EIP-8483 address holds no code and a nonce of 0, as EIP-684 asks.
+    (hdeploy : state.accountDeployable BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = true)
+    -- The frame has enough gas.
+    (hgas : FACTORY_GAS ≤ gas)
+    -- The bound on the gas of messages, and a frame of the factory at its start.
+    {bound : Nat} {evm : Evm fork Nat}
+    (hat : At DeterministicFactory.runtimeCode message 0 [] .empty gas state substate returnData
+      evm)
+    (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    -- The run of the frame stops with no error.
+    ∃ stopped, runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) evm
+        within = .ok stopped ∧
+      stopped.running = false ∧
+      stopped.error = none ∧
+      -- It returns the 20 bytes of the EIP-8483 address.
+      stopped.output = { data := BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS.toArray } ∧
+      -- The account at that address holds the runtime code.
+      stopped.state.getAccountCode BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
+        .ok CODE := by
+  -- The call data has the salt, then the initcode.
+  have hsize : message.calldata.size = 527 := by rw [hcalldata]; exact size_calldata
+  have hsalt : loadWord message.calldata 0 32 = SALT := by rw [hcalldata]; exact loadWord_calldata
+  have hinitcode : message.calldata.extract 32 message.calldata.size = INITCODE := by
+    rw [hsize, hcalldata]; exact extract_calldata
+  -- So the gas of the factory and the bound on the initcode are those of its size.
+  have hnotglam : ¬fork ≥ .glamsterdam := Nat.not_le.mpr hglam
+  have before : gasBeforeCreate2 message = 133 := by
+    simp only [gasBeforeCreate2, hsize]; decide +kernel
+  have price : create2Price fork message = 32128 := by
+    simp only [create2Price, createBaseCost, hnotglam, hfork, hsize, ite_true, ite_false]
+    decide +kernel
+  have after : gasToReturn message = 44 := by
+    simp only [gasToReturn, hsize]; decide +kernel
+  have hinit : (maxInitCodeSize fork).all (message.calldata.size - 32 ≤ ·) := by
+    simp only [maxInitCodeSize, hnotglam, hfork, hsize, ite_true, ite_false]
+    decide +kernel
+  -- The CREATE2 address is the EIP-8483 address.
+  have haddress : create2Address FACTORY_ADDRESS (loadWord message.calldata 0 32)
+      (message.calldata.extract 32 message.calldata.size) =
+      BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS := by
+    rw [hsalt, hinitcode]; exact create2Address_eq
+  unfold FACTORY_GAS at hgas
+  exact runFrame_deploys (Nat.le_trans (by decide) hfork) hglam hfactory (by omega) (by omega)
+    hstatic hinit (by rw [hv, BitVec.le_def]; exact Nat.zero_le _) hnonce hdepth haddress hdeploy
+    (by decide +kernel) (by rw [before, price, after]; omega)
+    -- The creation that CREATE2 sends runs the initcode with no value and enough gas.
+    (fun _ created _ _ _ _ htarget hmsgGas _ hvalue _ hcode _ hcodeAddress _ _ _ _ _ => by
+      obtain ⟨ended, hrun, herr, hdeployed⟩ := processCreateMessage_getAccountCode
+        (state := created) hfork hglam (hcode.trans hinitcode) hcodeAddress (hvalue.trans hv)
+        (by
+          rw [hmsgGas, before, price]
+          simp only [DEPLOY_GAS, INITCODE_GAS, CODE_SIZE, CODE_DEPOSIT_PER_BYTE]
+          omega)
+      exact ⟨ended, hrun, herr, htarget ▸ hdeployed⟩)
+    hat within
 
 end Builder
 

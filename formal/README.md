@@ -56,7 +56,7 @@ The proof of that verifier, `answers` in [ethereum/lean-xmss PR 64](https://gith
 
 No build checks the two together yet:
 
-- lean-xmss PR 64 pins EthLib `9a8d489`, and this folder pins `7a0893a`, whose EVM differs;
+- lean-xmss PR 64 pins EthLib `9a8d489`, and this folder pins `72c5557`, whose EVM differs;
 - the step from the calldata the contract builds to the decoder of lean-xmss is not written as a theorem.
 
 ## Limits
@@ -68,7 +68,8 @@ No build checks the two together yet:
 - **Excluded calls.** `spec_add` assumes a non-static call, code at the verifier address, no precompile there, a depth below 1,024 and enough gas.
   The EIP makes the excluded cases revert; the proof does not cover them.
 - **Gas used.** On success, `spec_add` fixes the storage, the output and the logs, not the gas left, the accessed addresses or the refunds.
-- **Deployment.** The proof covers what the initcode returns, not the deposit of the code.
+- **Deployment.** From Shapella to before Glamsterdam, the proof covers a call to the factory of EIP-7997 and the deposit of the code.
+  It assumes the frame runs the code of the factory; it does not cover the transaction that sends the call.
 - **Words.** The EIP computes slots with unbounded integers and the code with 256-bit words.
   They agree while the queue holds fewer than about `2^254` requests.
 

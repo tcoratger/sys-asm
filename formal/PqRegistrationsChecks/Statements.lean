@@ -353,7 +353,7 @@ info: @PqRegistrationsFv.queueBounded_addBuilder : ∀ {verdict : ByteArray → 
 
 
 /--
-info: PqRegistrationsFv.Validator.create2Address_eq : EthLib.Execution.Evm.create2Address PqRegistrationsFv.FACTORY_ADDRESS
+info: PqRegistrationsFv.Validator.create2Address_eq : EthLib.Execution.Evm.create2Address EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS
     PqRegistrationsFv.Validator.SALT PqRegistrationsFv.Validator.INITCODE =
   PqRegistrationsFv.VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
 -/
@@ -416,7 +416,7 @@ info: @PqRegistrationsFv.Validator.processCreateMessage_predeploy : ∀ {fork : 
             message.value = 0 →
               PqRegistrationsFv.Validator.DEPLOY_GAS ≤ message.gas →
                 message.currentTarget =
-                    EthLib.Execution.Evm.create2Address PqRegistrationsFv.FACTORY_ADDRESS
+                    EthLib.Execution.Evm.create2Address EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS
                       PqRegistrationsFv.Validator.SALT PqRegistrationsFv.Validator.INITCODE →
                   ∃ ended,
                     EthLib.Execution.Evm.processCreateMessage fork message state substate
@@ -431,7 +431,7 @@ info: @PqRegistrationsFv.Validator.processCreateMessage_predeploy : ∀ {fork : 
 #check @PqRegistrationsFv.Validator.processCreateMessage_predeploy
 
 /--
-info: PqRegistrationsFv.Builder.create2Address_eq : EthLib.Execution.Evm.create2Address PqRegistrationsFv.FACTORY_ADDRESS
+info: PqRegistrationsFv.Builder.create2Address_eq : EthLib.Execution.Evm.create2Address EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS
     PqRegistrationsFv.Builder.SALT PqRegistrationsFv.Builder.INITCODE =
   PqRegistrationsFv.BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
 -/
@@ -494,7 +494,7 @@ info: @PqRegistrationsFv.Builder.processCreateMessage_predeploy : ∀ {fork : Et
             message.value = 0 →
               PqRegistrationsFv.Builder.DEPLOY_GAS ≤ message.gas →
                 message.currentTarget =
-                    EthLib.Execution.Evm.create2Address PqRegistrationsFv.FACTORY_ADDRESS PqRegistrationsFv.Builder.SALT
+                    EthLib.Execution.Evm.create2Address EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS PqRegistrationsFv.Builder.SALT
                       PqRegistrationsFv.Builder.INITCODE →
                   ∃ ended,
                     EthLib.Execution.Evm.processCreateMessage fork message state substate
@@ -507,6 +507,81 @@ info: @PqRegistrationsFv.Builder.processCreateMessage_predeploy : ∀ {fork : Et
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.Builder.processCreateMessage_predeploy
+
+/--
+info: @PqRegistrationsFv.Validator.runFrame_factory : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.shapella ≤ fork →
+    fork < EthLib.Base.Fork.glamsterdam →
+      ∀ {message : EthLib.Execution.Evm.Message fork} {gas : ℕ} {state : EthLib.Execution.State.TransactionState}
+        {substate : EthLib.Execution.Evm.Substate} {returnData : ByteArray},
+        message.currentTarget = EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS →
+          message.calldata =
+              EthLib.Execution.Evm.wordBytes PqRegistrationsFv.Validator.SALT ++ PqRegistrationsFv.Validator.INITCODE →
+            message.isStatic = false →
+              message.value = 0 →
+                (state.getAccount EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS).nonce ≠
+                    EthLib.Execution.State.MAX_NONCE →
+                  message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                    state.accountDeployable PqRegistrationsFv.VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
+                        true →
+                      PqRegistrationsFv.Validator.FACTORY_GAS ≤ gas →
+                        ∀ {bound : ℕ} {evm : EthLib.Execution.Evm.Evm fork ℕ},
+                          EthLib.Execution.Evm.Logic.At EthLib.Execution.Evm.DeterministicFactory.runtimeCode message 0
+                              [] ByteArray.empty gas state substate returnData evm →
+                            ∀ (within : EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ bound),
+                              ∃ stopped,
+                                EthLib.Execution.Evm.runFrame (EthLib.Execution.Evm.step fork) ⋯ bound
+                                      (EthLib.Execution.Evm.processRunner fork bound) evm within =
+                                    Except.ok stopped ∧
+                                  stopped.running = false ∧
+                                    stopped.error = none ∧
+                                      stopped.output =
+                                          {
+                                            data :=
+                                              PqRegistrationsFv.VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS.toArray } ∧
+                                        stopped.state.getAccountCode
+                                            PqRegistrationsFv.VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
+                                          Except.ok PqRegistrationsFv.Validator.CODE
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.runFrame_factory
+
+/--
+info: @PqRegistrationsFv.Builder.runFrame_factory : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.shapella ≤ fork →
+    fork < EthLib.Base.Fork.glamsterdam →
+      ∀ {message : EthLib.Execution.Evm.Message fork} {gas : ℕ} {state : EthLib.Execution.State.TransactionState}
+        {substate : EthLib.Execution.Evm.Substate} {returnData : ByteArray},
+        message.currentTarget = EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS →
+          message.calldata =
+              EthLib.Execution.Evm.wordBytes PqRegistrationsFv.Builder.SALT ++ PqRegistrationsFv.Builder.INITCODE →
+            message.isStatic = false →
+              message.value = 0 →
+                (state.getAccount EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS).nonce ≠
+                    EthLib.Execution.State.MAX_NONCE →
+                  message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                    state.accountDeployable PqRegistrationsFv.BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = true →
+                      PqRegistrationsFv.Builder.FACTORY_GAS ≤ gas →
+                        ∀ {bound : ℕ} {evm : EthLib.Execution.Evm.Evm fork ℕ},
+                          EthLib.Execution.Evm.Logic.At EthLib.Execution.Evm.DeterministicFactory.runtimeCode message 0
+                              [] ByteArray.empty gas state substate returnData evm →
+                            ∀ (within : EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ bound),
+                              ∃ stopped,
+                                EthLib.Execution.Evm.runFrame (EthLib.Execution.Evm.step fork) ⋯ bound
+                                      (EthLib.Execution.Evm.processRunner fork bound) evm within =
+                                    Except.ok stopped ∧
+                                  stopped.running = false ∧
+                                    stopped.error = none ∧
+                                      stopped.output =
+                                          {
+                                            data :=
+                                              PqRegistrationsFv.BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS.toArray } ∧
+                                        stopped.state.getAccountCode
+                                            PqRegistrationsFv.BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
+                                          Except.ok PqRegistrationsFv.Builder.CODE
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.runFrame_factory
 
 /--
 info: @PqRegistrationsFv.toList_verifyCalldata : ∀ {pk signed sig : ByteArray},
@@ -1253,11 +1328,42 @@ fun {fork} verdict =>
 #print PqRegistrationsFv.Verifies
 
 /--
-info: @[expose] def PqRegistrationsFv.FACTORY_ADDRESS : EthLib.Base.Address :=
+info: @[expose] def EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS : EthLib.Base.Address :=
 EthLib.Base.Address.ofNat 447301751254033913445893214690834296930546521452
 -/
 #guard_msgs (whitespace := lax) in
-#print PqRegistrationsFv.FACTORY_ADDRESS
+#print EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS
+
+/--
+info: @[expose] def EthLib.Execution.Evm.DeterministicFactory.runtimeCode : ByteArray :=
+{
+  data :=
+    (have y :=
+        have y :=
+          have y :=
+            have y := [96, 20, 96, 12, 243];
+            82 :: 80 :: 80 :: 80 :: y;
+          have y := 130 :: 253 :: 91 :: 128 :: 130 :: y;
+          96 :: 57 :: 87 :: 129 :: y;
+        have y :=
+          have y := 52 :: 245 :: 128 :: 21 :: 21 :: y;
+          128 :: 53 :: 130 :: 130 :: y;
+        have y := 96 :: 32 :: 130 :: 55 :: y;
+        1 :: 96 :: 0 :: 129 :: y;
+      have y :=
+        have y :=
+          have y := 255 :: 255 :: 255 :: 224 :: 54 :: y;
+          255 :: 255 :: 255 :: 255 :: y;
+        have y := 255 :: 255 :: 255 :: 255 :: y;
+        255 :: 255 :: 255 :: 255 :: y;
+      have y :=
+        have y := 255 :: 255 :: 255 :: 255 :: 255 :: y;
+        255 :: 255 :: 255 :: 255 :: y;
+      have y := 255 :: 255 :: 255 :: 255 :: y;
+      127 :: 255 :: 255 :: 255 :: y).toArray }
+-/
+#guard_msgs (whitespace := lax) in
+#print EthLib.Execution.Evm.DeterministicFactory.runtimeCode
 
 /--
 info: @[expose] def PqRegistrationsFv.Validator.SALT : EthLib.Base.U256 :=
@@ -1275,6 +1381,13 @@ PqRegistrationsFv.Validator.INITCODE_GAS +
 #print PqRegistrationsFv.Validator.DEPLOY_GAS
 
 /--
+info: @[expose] def PqRegistrationsFv.Validator.FACTORY_GAS : ℕ :=
+143566
+-/
+#guard_msgs (whitespace := lax) in
+#print PqRegistrationsFv.Validator.FACTORY_GAS
+
+/--
 info: @[expose] def PqRegistrationsFv.Builder.SALT : EthLib.Base.U256 :=
 58387999
 -/
@@ -1288,6 +1401,13 @@ PqRegistrationsFv.Builder.INITCODE_GAS +
 -/
 #guard_msgs (whitespace := lax) in
 #print PqRegistrationsFv.Builder.DEPLOY_GAS
+
+/--
+info: @[expose] def PqRegistrationsFv.Builder.FACTORY_GAS : ℕ :=
+129298
+-/
+#guard_msgs (whitespace := lax) in
+#print PqRegistrationsFv.Builder.FACTORY_GAS
 
 /--
 info: @[expose] def PqRegistrationsFv.xmssVerdict : ByteArray → Bool :=
