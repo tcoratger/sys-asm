@@ -428,7 +428,8 @@ theorem frame_paths {S : TransactionState} {ss : Substate} {g bound : Nat}
   have hscale := one_le_storageGasScale fork
   obtain ⟨K, hK⟩ : ∃ K, K = 135500 * storageGasScale fork + 30000 := ⟨_, rfl⟩
   obtain ⟨m1, ⟨hv, hinh, g1, ss1, hl1, hat1⟩, w1, hs1⟩ :=
-    low_next (k := K) (headAnyG hcaller hfork (by omega)) ((at_startFrame_nat hcode S ss g).addGas _) within hs hok
+    low_next (k := K) (headAnyG hcaller hfork (by omega))
+      ((at_startFrame_nat hcode S ss g).addGas _) within hs hok
   refine ⟨hv, hinh, ss1, hl1, ?_⟩
   obtain ⟨m2, hR, w2, hs2⟩ := low_next (k := K) (dispatchG hfork (by omega))
     ((At.of_addGas hat1).addGas _) w1 hs1 hok
@@ -436,8 +437,9 @@ theorem frame_paths {S : TransactionState} {ss : Substate} {g bound : Nat}
   · obtain ⟨m3, hk3, w3, hs3⟩ := low_next (k := K) (Triple.consequence (to_callG hfork (by omega))
       (fun _ h => h) fun _ h => .inr (.inr h)) ((At.of_addGas hat2).addGas _) w2 hs2 hok
     exact .inl ⟨h1, hw, m3, _, Known.of_addGas hk3, w3, hs3⟩
-  · rcases low_step (k := K) (R := fun _ => False) (Triple.consequence (tailG hfork (Or.inl rfl) (by omega))
-      (fun _ h => h) fun _ h => h.imp id .inl) ((At.of_addGas hat2).addGas _) w2 hs2 hok with
+  · rcases low_step (k := K) (R := fun _ => False)
+      (Triple.consequence (tailG hfork (Or.inl rfl) (by omega)) (fun _ h => h)
+        fun _ h => h.imp id .inl) ((At.of_addGas hat2).addGas _) w2 hs2 hok with
       hq | ⟨_, hf, _⟩
     · exact .inr ⟨h1, h2, hw, hq⟩
     · exact hf.elim

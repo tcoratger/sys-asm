@@ -34,9 +34,11 @@ theorem runMono_calldatacopy :
   · refine .inl (.inl ⟨.stackUnderflow, ?_⟩)
     simp [copyToMemory, EthLib.Execution.Evm.popWord, Stack.pop, hs, bind, Except.bind]
   · refine .inl (.inl ⟨.stackUnderflow, ?_⟩)
-    simp [copyToMemory, EthLib.Execution.Evm.popWord, Stack.pop, hs, bind, Except.bind, pure, Except.pure]
+    simp [copyToMemory, EthLib.Execution.Evm.popWord, Stack.pop, hs, bind, Except.bind, pure,
+      Except.pure]
   · refine .inl (.inl ⟨.stackUnderflow, ?_⟩)
-    simp [copyToMemory, EthLib.Execution.Evm.popWord, Stack.pop, hs, bind, Except.bind, pure, Except.pure]
+    simp [copyToMemory, EthLib.Execution.Evm.popWord, Stack.pop, hs, bind, Except.bind, pure,
+      Except.pure]
   · have h : evm.stack.val = x :: y :: z :: rest := by rw [hs]
     show Follows k (copyToMemory _ evm.message.calldata evm)
       (copyToMemory _ evm.message.calldata (addGas k evm))
