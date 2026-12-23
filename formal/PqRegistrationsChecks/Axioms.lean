@@ -57,25 +57,25 @@ info: 'PqRegistrationsFv.Builder.systemCall_builder' depends on axioms: [propext
 #print axioms PqRegistrationsFv.Builder.systemCall_builder
 
 /--
-info: 'PqRegistrationsFv.Validator.supportedCode_CODE' depends on axioms: [propext, Quot.sound]
+info: 'PqRegistrationsFv.Validator.supportedCode_CODE' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Validator.supportedCode_CODE
 
 /--
-info: 'PqRegistrationsFv.Builder.supportedCode_CODE' depends on axioms: [propext, Quot.sound]
+info: 'PqRegistrationsFv.Builder.supportedCode_CODE' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Builder.supportedCode_CODE
 
 /--
-info: 'PqRegistrationsFv.Validator.supportedCode_INITCODE' depends on axioms: [propext, Quot.sound]
+info: 'PqRegistrationsFv.Validator.supportedCode_INITCODE' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Validator.supportedCode_INITCODE
 
 /--
-info: 'PqRegistrationsFv.Builder.supportedCode_INITCODE' depends on axioms: [propext, Quot.sound]
+info: 'PqRegistrationsFv.Builder.supportedCode_INITCODE' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Builder.supportedCode_INITCODE
@@ -135,7 +135,7 @@ info: 'PqRegistrationsFv.queueBounded_addBuilder' depends on axioms: [propext, Q
 #print axioms PqRegistrationsFv.queueBounded_addBuilder
 
 /--
-info: 'PqRegistrationsFv.Validator.create2Address_eq' depends on axioms: [propext, Quot.sound]
+info: 'PqRegistrationsFv.Validator.create2Address_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms PqRegistrationsFv.Validator.create2Address_eq
@@ -159,7 +159,7 @@ info: 'PqRegistrationsFv.Validator.processCreateMessage_predeploy' depends on ax
 #print axioms PqRegistrationsFv.Validator.processCreateMessage_predeploy
 
 /--
-info: 'PqRegistrationsFv.Builder.create2Address_eq' depends on axioms: [propext, Quot.sound]
+info: 'PqRegistrationsFv.Builder.create2Address_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms PqRegistrationsFv.Builder.create2Address_eq

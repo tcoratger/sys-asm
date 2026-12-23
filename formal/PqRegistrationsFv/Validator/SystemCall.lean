@@ -1,6 +1,7 @@
 module
 
 public import PqRegistrationsFv.Spec
+public import PqRegistrationsFv.CodeScan
 public import PqRegistrationsFv.Code
 public import PqRegistrationsFv.Layout
 public import PqRegistrationsFv.Dequeue
@@ -30,6 +31,8 @@ open scoped EthLib.Execution.Blocks.RequestQueue
 
 /-- The runtime code passes the opcode check, which the state gas meter needs from Glamsterdam. -/
 theorem supportedCode_CODE : SupportedCode CODE = true := by
+  -- The check reads the opcodes on the number of the code.
+  simp only [SupportedCode, CODE, CodeScan.opcodePositions_ofNat, NatCode.byteAtOrZero_ofNat]
   decide +kernel
 
 /-- The runtime code is not a delegation indicator. -/

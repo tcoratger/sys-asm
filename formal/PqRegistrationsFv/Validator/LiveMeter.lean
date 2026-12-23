@@ -1,6 +1,7 @@
 module
 
 public import PqRegistrationsFv.LiveMeter
+public import PqRegistrationsFv.CodeScan
 public import PqRegistrationsFv.Validator.Live
 
 /-!
@@ -271,6 +272,8 @@ theorem consolidation_live_meter
 
 Its one call is STATICCALL, and it has no creation and no SELFDESTRUCT. -/
 theorem ledgerCode_CODE : LedgerCode CODE = true := by
+  -- The check reads the opcodes on the number of the code.
+  simp only [LedgerCode, CODE, CodeScan.opcodePositions_ofNat, NatCode.byteAtOrZero_ofNat]
   decide +kernel
 
 /-- A call that the validator add function accepts stores the five words of its request.

@@ -270,19 +270,34 @@ def DEPLOY_EXEC_GAS : Nat := INITCODE_GAS + OPCODE_KECCAK256_PER_WORD * wordCoun
 So 836910 in all. -/
 def DEPLOY_STATE_GAS : Nat := CODE_SIZE * CPSB
 
-private theorem ctor_fits : 18 ≤ INITCODE.size := by decide +kernel
+private theorem ctor_fits : 18 ≤ INITCODE.size := by
+  rw [INITCODE, NatCode.size_ofNat]
+  decide +kernel
 
 private theorem ctor_ops :
     CTOR_OPS.all (fun q => EthLib.Base.byteAtOrZero INITCODE q.1 == q.2) = true := by
+  -- Each byte of the constructor is a byte of the number of the initcode.
+  simp only [INITCODE, NatCode.byteAtOrZero_ofNat]
   decide +kernel
 
-private theorem ctor_push1 : pushData INITCODE 1 1 = 14 := by decide +kernel
+private theorem ctor_push1 : pushData INITCODE 1 1 = 14 := by
+  -- The data of the PUSH is a shift and a remainder of the number of the initcode.
+  rw [INITCODE, NatCode.pushData_ofNat _ _ _ _ (by decide +kernel)]
+  decide +kernel
 
-private theorem ctor_push2 : pushData INITCODE 4 2 = 547 := by decide +kernel
+private theorem ctor_push2 : pushData INITCODE 4 2 = 547 := by
+  -- The data of the PUSH is a shift and a remainder of the number of the initcode.
+  rw [INITCODE, NatCode.pushData_ofNat _ _ _ _ (by decide +kernel)]
+  decide +kernel
 
-private theorem ctor_push3 : pushData INITCODE 8 1 = 18 := by decide +kernel
+private theorem ctor_push3 : pushData INITCODE 8 1 = 18 := by
+  -- The data of the PUSH is a shift and a remainder of the number of the initcode.
+  rw [INITCODE, NatCode.pushData_ofNat _ _ _ _ (by decide +kernel)]
+  decide +kernel
 
 private theorem ctor_dest : isValidJumpDest (validJumpDestinations INITCODE) 14 = true := by
+  -- The walk along the opcodes of the number of the initcode lists the destination.
+  rw [INITCODE, NatCode.isValidJumpDest_ofNat_iff]
   decide +kernel
 
 /-- The initcode starts with the constructor that returns the 547 bytes of the runtime code. -/
@@ -446,19 +461,34 @@ def DEPLOY_EXEC_GAS : Nat := INITCODE_GAS + OPCODE_KECCAK256_PER_WORD * wordCoun
 So 729810 in all. -/
 def DEPLOY_STATE_GAS : Nat := CODE_SIZE * CPSB
 
-private theorem ctor_fits : 18 ≤ INITCODE.size := by decide +kernel
+private theorem ctor_fits : 18 ≤ INITCODE.size := by
+  rw [INITCODE, NatCode.size_ofNat]
+  decide +kernel
 
 private theorem ctor_ops :
     CTOR_OPS.all (fun q => EthLib.Base.byteAtOrZero INITCODE q.1 == q.2) = true := by
+  -- Each byte of the constructor is a byte of the number of the initcode.
+  simp only [INITCODE, NatCode.byteAtOrZero_ofNat]
   decide +kernel
 
-private theorem ctor_push1 : pushData INITCODE 1 1 = 14 := by decide +kernel
+private theorem ctor_push1 : pushData INITCODE 1 1 = 14 := by
+  -- The data of the PUSH is a shift and a remainder of the number of the initcode.
+  rw [INITCODE, NatCode.pushData_ofNat _ _ _ _ (by decide +kernel)]
+  decide +kernel
 
-private theorem ctor_push2 : pushData INITCODE 4 2 = 477 := by decide +kernel
+private theorem ctor_push2 : pushData INITCODE 4 2 = 477 := by
+  -- The data of the PUSH is a shift and a remainder of the number of the initcode.
+  rw [INITCODE, NatCode.pushData_ofNat _ _ _ _ (by decide +kernel)]
+  decide +kernel
 
-private theorem ctor_push3 : pushData INITCODE 8 1 = 18 := by decide +kernel
+private theorem ctor_push3 : pushData INITCODE 8 1 = 18 := by
+  -- The data of the PUSH is a shift and a remainder of the number of the initcode.
+  rw [INITCODE, NatCode.pushData_ofNat _ _ _ _ (by decide +kernel)]
+  decide +kernel
 
 private theorem ctor_dest : isValidJumpDest (validJumpDestinations INITCODE) 14 = true := by
+  -- The walk along the opcodes of the number of the initcode lists the destination.
+  rw [INITCODE, NatCode.isValidJumpDest_ofNat_iff]
   decide +kernel
 
 /-- The initcode starts with the constructor that returns the 477 bytes of the runtime code. -/

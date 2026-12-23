@@ -164,7 +164,7 @@ theorem pop_call_verifier_meter {verdict effective : ByteArray → Bool} {pk sig
         (c = .empty ∧ effective = fun _ => false)) := by
     rw [hS, toAddressMasked_verifier]
     rcases hver with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact ⟨_, h1, fun _ => by decide +kernel, .inl ⟨rfl, h2, hV h1⟩⟩
+    · exact ⟨_, h1, fun _ => delegatedAddress_verifier, .inl ⟨rfl, h2, hV h1⟩⟩
     · exact ⟨_, h1, fun _ => by decide +kernel, .inr ⟨rfl, h2⟩⟩
   obtain ⟨after, hcase2, w2, hs2⟩ := staticcall_run_meter (meetsOk_verifierCallee hfork bound)
     hberlin hrun hlt hbyte hst hcd hroute w1 hs1 hok
