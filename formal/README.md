@@ -89,10 +89,17 @@ They are `propext`, `Classical.choice` and `Quot.sound` at most.
 - **Precompiles.** The add theorems assume that no precompile answers at the verifier address.
   A real block maps each address to itself, and no fork has a precompile there.
   A theorem proves that the assumption holds for such a block.
-- **Gas for liveness.** From Glamsterdam, the scale is 5.
-  So liveness asks `135500 * 5 + 30000 = 707500` (validator) of execution gas left.
+- **Gas for liveness.** The bound with no reservoir uses the scale of storage gas.
+  From Glamsterdam, that scale is 5.
+  So it asks `135500 * 5 + 30000 = 707500` (validator) of execution gas left.
   It asks `113400 * 5 + 30000 = 597000` (builder), whatever the reservoir holds.
-  No bound split between execution gas and state gas is proved.
+  From Glamsterdam, a bound split between execution gas and the EIP-8037 reservoir is also proved.
+  The execution gas left must cover 110,000 (validator) or 100,000 (builder).
+  With the reservoir, it must also cover six (validator) or five (builder) new slots of 97,920.
+  That is `110000 + 6 * 97920 = 697520` and `100000 + 5 * 97920 = 589600` in all.
+  The split bound assumes that no state gas has spilled into the gas left at the start.
+  A message starts with no spill.
+  So the bound holds of every message, from its own gas and reservoir.
 - **Calls that liveness excludes.** Liveness assumes a call that is not static.
   It also assumes an existing contract account and a depth below 1,024.
   A call with value must move its ether.
