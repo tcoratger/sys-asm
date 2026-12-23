@@ -487,3 +487,27 @@ info: 'PqRegistrationsFv.Validator.consolidation_live_fork' depends on axioms: [
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Validator.consolidation_live_fork
+
+/--
+info: 'PqRegistrationsFv.Validator.add_stateGas_validator_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.add_stateGas_validator_meter
+
+/--
+info: 'PqRegistrationsFv.Builder.add_stateGas_builder_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.add_stateGas_builder_meter
+
+/--
+info: 'PqRegistrationsFv.Validator.stateGas_le_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.stateGas_le_validator
+
+/--
+info: 'PqRegistrationsFv.Builder.stateGas_le_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.stateGas_le_builder
