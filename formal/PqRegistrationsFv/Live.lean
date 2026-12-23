@@ -76,36 +76,39 @@ theorem processRunner_ne_error (hfork : .shapella ≤ fork) (bound : Nat) {calle
 section Message
 
 variable {message : Message fork} {state : TransactionState} {substate : Substate}
+  {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
 
 /-- A message to code ends with a frame when the run of its frame stops.
 
-The frame that ends it is the stopped frame, rolled back on a failure. -/
+The frame that ends it is the stopped frame, rolled back on a failure.
+
+That holds for any lawful meter of gas. -/
 theorem processMessage_of_runFrame {S : TransactionState} {ss : Substate}
-    {stopped : Evm fork Nat}
-    (hmap : ∀ {result : Except EvmError (Evm fork Nat)},
+    {stopped : Evm fork Meter}
+    (hmap : ∀ {result : Except EvmError (Evm fork Meter)},
       runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
         (startFrame message S ss (GasMeter.start message.gas message.reservoir))
-        (Nat.le_refl _) = result →
-      (processMessage (Meter := Nat) fork message state substate).map Subtype.val =
+        (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) = result →
+      (processMessage (Meter := Meter) fork message state substate).map Subtype.val =
         result.map (rollbackOnError state))
     (hrun : runFrame (step fork) (step_decreases fork) message.gas
       (processRunner fork message.gas)
       (startFrame message S ss (GasMeter.start message.gas message.reservoir))
-      (Nat.le_refl _) = .ok stopped) :
-    ∃ ended, processMessage (Meter := Nat) fork message state substate = .ok ended ∧
+      (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) = .ok stopped) :
+    ∃ ended, processMessage (Meter := Meter) fork message state substate = .ok ended ∧
       ended.val = rollbackOnError state stopped := by
   have h := hmap hrun
-  cases hp : processMessage (Meter := Nat) fork message state substate with
+  cases hp : processMessage (Meter := Meter) fork message state substate with
   | error e => rw [hp] at h; cases h
   | ok ended => rw [hp] at h; exact ⟨ended, rfl, Except.ok.inj h⟩
 
 /-- A message that ends with a frame rolled back from a revert with no output reverts.
 
-Its state reads as the state it started from. -/
+Its state reads as the state it started from, for any lawful meter of gas. -/
 theorem addLive_none_of_revert
-    {ended : { evm : Evm fork Nat // GasMeter.gasHeld evm.gas ≤ message.gas }}
-    {stopped : Evm fork Nat}
-    (hrun : processMessage (Meter := Nat) fork message state substate = .ok ended)
+    {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    {stopped : Evm fork Meter}
+    (hrun : processMessage (Meter := Meter) fork message state substate = .ok ended)
     (hend : ended.val = rollbackOnError state stopped) (herr : stopped.error = some .revert)
     (hout : stopped.output = .empty) :
     AddLive none message state substate ended.val := by
@@ -113,6 +116,76 @@ theorem addLive_none_of_revert
   rw [hend] at hb ⊢
   simp only [rollbackOnError, herr, Option.isSome_some, ite_true] at hb ⊢
   exact ⟨rfl, hout, TransactionState.readsAs_restoreTxState hb⟩
+
+/-- A message to the code of a contract ends as the EIP's add function `add` says.
+
+- With a value, `add` accepts none, and the code reverts with no output from any start.
+- With none, the frame of the message stops as `add` says.
+
+That holds for any lawful meter of gas. -/
+theorem addLive_of_frame_meter {add : Option ((U256 → U256) × ByteArray)}
+    -- From Paris, a message starts from the state of its caller.
+    (hfork : .paris ≤ fork)
+    -- The code address of the message is no precompile.
+    (hself : precompileAddress fork message = none)
+    -- A message with value moves it.
+    (hmove : ValueMoves message state)
+    -- With no value, the frame of the message stops as `add` says.
+    (hzero : message.value = 0 → ∃ stopped : Evm fork Meter,
+      runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
+        (startFrame message state substate (GasMeter.start message.gas message.reservoir))
+        (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) = .ok stopped ∧
+      match add with
+      | some (store, data) =>
+        stopped.error = none ∧ stopped.output = .empty ∧
+          WritesStorage message.currentTarget store state stopped.state ∧
+          stopped.substate.logs = substate.logs.push
+            { address := message.currentTarget, topics := [], data := data }
+      | none =>
+        TransactionState.ReadsAs stopped.state state ∧ stopped.error = some .revert ∧
+          stopped.output = .empty)
+    -- With a value, the code reverts with no output, from any state and substate.
+    (hvalue : message.value ≠ 0 → add = none ∧ ∀ S ss, ∃ stopped : Evm fork Meter,
+      runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
+        (startFrame message S ss (GasMeter.start message.gas message.reservoir))
+        (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) = .ok stopped ∧
+      stopped.error = some .revert ∧ stopped.output = .empty) :
+    ∃ ended, processMessage (Meter := Meter) fork message state substate = .ok ended ∧
+      AddLive add message state substate ended.val := by
+  have hstart := startState_of_paris hfork message state
+  by_cases hv : message.value = 0
+  · -- No value: the frame starts from the state and the substate of the message.
+    have noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) :=
+      fun h => h.2 hv
+    obtain ⟨stopped, hrun, hpost⟩ := hzero hv
+    rw [← hstart] at hrun
+    obtain ⟨ended, hpm, hend⟩ := processMessage_of_runFrame
+      (fun h => processMessage_map_val noValue hself h) hrun
+    refine ⟨ended, hpm, ?_⟩
+    rcases add with _ | ⟨store, data⟩
+    · exact addLive_none_of_revert hpm hend hpost.2.1 hpost.2.2
+    · obtain ⟨herr, hout, hw, hl⟩ := hpost
+      rw [hend]
+      simp only [rollbackOnError, herr, Option.isSome_none, Bool.false_eq_true, ite_false]
+      exact ⟨herr, hout, hw, hl⟩
+  · -- A value: the add function accepts none, and the code reverts.
+    obtain ⟨hadd, hrev⟩ := hvalue hv
+    subst hadd
+    by_cases transfers : message.shouldTransferValue = true ∧ message.value ≠ 0
+    · obtain ⟨moved, hmoved⟩ := hmove transfers.1 transfers.2
+      obtain ⟨stopped, hrun, herr, hout⟩ := hrev moved
+        { substate with
+          logs := pushTransferLog fork substate.logs message.caller message.currentTarget
+            message.value
+          simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
+            message.currentTarget message.value message.isCallCode }
+      obtain ⟨ended, hpm, hend⟩ := processMessage_of_runFrame
+        (fun h => processMessage_map_val_value transfers hmoved hself h) hrun
+      exact ⟨ended, hpm, addLive_none_of_revert hpm hend herr hout⟩
+    · obtain ⟨stopped, hrun, herr, hout⟩ := hrev (startState fork message state) substate
+      obtain ⟨ended, hpm, hend⟩ := processMessage_of_runFrame
+        (fun h => processMessage_map_val transfers hself h) hrun
+      exact ⟨ended, hpm, addLive_none_of_revert hpm hend herr hout⟩
 
 /-- A message to the code of a contract ends as the EIP's add function `add` says.
 
@@ -144,40 +217,8 @@ theorem addLive_of_frame {add : Option ((U256 → U256) × ByteArray)}
         (Nat.le_refl _) = .ok stopped ∧
       stopped.error = some .revert ∧ stopped.output = .empty) :
     ∃ ended, processMessage (Meter := Nat) fork message state substate = .ok ended ∧
-      AddLive add message state substate ended.val := by
-  have hstart := startState_of_paris hfork message state
-  by_cases hv : message.value = 0
-  · -- No value: the frame starts from the state and the substate of the message.
-    have noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) :=
-      fun h => h.2 hv
-    obtain ⟨stopped, hrun, hpost⟩ := hzero hv
-    rw [← hstart] at hrun
-    obtain ⟨ended, hpm, hend⟩ := processMessage_of_runFrame
-      (fun h => processMessage_map_val noValue hself h) hrun
-    refine ⟨ended, hpm, ?_⟩
-    rcases add with _ | ⟨store, data⟩
-    · exact addLive_none_of_revert hpm hend hpost.2.1 hpost.2.2
-    · obtain ⟨herr, hout, hw, hl⟩ := hpost
-      rw [hend, rollbackOnError_of_error_eq_none herr]
-      exact ⟨herr, hout, hw, hl⟩
-  · -- A value: the add function accepts none, and the code reverts.
-    obtain ⟨hadd, hrev⟩ := hvalue hv
-    subst hadd
-    by_cases transfers : message.shouldTransferValue = true ∧ message.value ≠ 0
-    · obtain ⟨moved, hmoved⟩ := hmove transfers.1 transfers.2
-      obtain ⟨stopped, hrun, herr, hout⟩ := hrev moved
-        { substate with
-          logs := pushTransferLog fork substate.logs message.caller message.currentTarget
-            message.value
-          simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
-            message.currentTarget message.value message.isCallCode }
-      obtain ⟨ended, hpm, hend⟩ := processMessage_of_runFrame
-        (fun h => processMessage_map_val_value transfers hmoved hself h) hrun
-      exact ⟨ended, hpm, addLive_none_of_revert hpm hend herr hout⟩
-    · obtain ⟨stopped, hrun, herr, hout⟩ := hrev (startState fork message state) substate
-      obtain ⟨ended, hpm, hend⟩ := processMessage_of_runFrame
-        (fun h => processMessage_map_val transfers hself h) hrun
-      exact ⟨ended, hpm, addLive_none_of_revert hpm hend herr hout⟩
+      AddLive add message state substate ended.val :=
+  addLive_of_frame_meter hfork hself hmove hzero hvalue
 
 end Message
 

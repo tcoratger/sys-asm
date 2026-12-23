@@ -353,7 +353,7 @@ theorem spec_addOn {verdict : ByteArray → Bool}
     (hgas : 113400 * storageGasScale fork + 30000 ≤ gas)
     -- GAS pushes the gas left as a word.
     (hlt : gas < 2 ^ 256) :
-    SpecOn fork (Verifies verdict) VerifierMessage
+    SpecOn fork (VerifiesUpToGas verdict) VerifierMessage
       (At CODE message 0 [] .empty gas state substate returnData)
       fun evm =>
         match addBuilder verdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
@@ -511,6 +511,8 @@ theorem spec_add {verdict : ByteArray → Bool}
             evm.substate.logs = substate.logs.push
               { address := message.currentTarget, topics := [], data := data }
         | none => Answer state none evm :=
-  (spec_addOn hfork hcaller hstatic hacc hcode hpre hdepth hdata hgas hlt).toUnder
+  SpecOn.toUnder <| HoareOn.assumption
+    (spec_addOn hfork hcaller hstatic hacc hcode hpre hdepth hdata hgas hlt)
+    fun _ _ _ => Verifies.upToGas
 
 end PqRegistrationsFv.Builder

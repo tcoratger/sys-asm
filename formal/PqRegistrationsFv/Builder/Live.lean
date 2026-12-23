@@ -68,7 +68,7 @@ theorem spec_add_xmss_live
             { address := message.currentTarget, topics := [], data := data }
       | none => Answer state none stopped := by
   rcases (spec_addOn hfork hcaller hstatic hacc hcode hpre hdepth hdata hgas hlt).runFrame
-      (meets_verifies_xmss hfork bound).meetsOk start within with
+      (meets_verifies_xmss hfork bound).upToGas.meetsOk start within with
     h | ⟨_, _, _, _, lt, e, -, -, -, hS, hfail, -⟩
   · exact h
   · exact absurd hfail (processRunner_ne_error hfork bound lt e hS)

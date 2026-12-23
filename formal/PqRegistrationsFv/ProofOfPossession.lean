@@ -407,7 +407,7 @@ theorem pop_callOn {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U256
       Precompiles.isPrecompile fork address.toU256.toNat = false)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hgas : 3004 + 20163 ≤ gas) (hlt : gas < 2 ^ 256) :
-    HoareOn fork (Verifies verdict) VerifierMessage
+    HoareOn fork (VerifiesUpToGas verdict) VerifierMessage
       (Known code message (o + 140) (callStack gas) 2592 [(0, callBytes pk m sig)] gas state
         substate returnData)
       fun evm => ∃ g ss, gas ≤ g + CALL_COST ∧ ss.logs = substate.logs ∧
@@ -430,7 +430,7 @@ theorem pop_callOn {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U256
     (asked := BitVec.ofNat 256 gas) (byte := 0xfa) (op := .staticcall)
     («to» := 1408972281111343184203052841954552627050088006787#256) (inputStart := 0)
     (inputSize := 2596) (outputStart := 0) (outputSize := 32) (memory := memory) (gas := gas)
-    (state := state) (substate := substate) (callee := Verifies verdict) (rest := [])
+    (state := state) (substate := substate) (callee := VerifiesUpToGas verdict) (rest := [])
     (returnData := returnData) (code := code) (pc := o + 140) (message := message)
     (Nat.le_trans (by decide) hfork) (h.lt (by simp [POP_BLOCK, NatCode.size_ofNat]))
     (by evm_codeR h [POP_BLOCK, POP_NUMBER, POP_FIXED])
@@ -466,16 +466,23 @@ theorem pop_callOn {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U256
     BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt] at s1 s2 m1 md hat hbase
   generalize callBaseCost fork _ = extra at hbase m1 hat
   obtain ⟨-, hcost, hcs⟩ := callGas_bounds hfork hbase hgas
-  obtain ⟨stopped, ⟨herr, hout, hst, hss, hsg⟩, hchild⟩ :=
+  obtain ⟨msg', stopped, ⟨hle, hcov⟩, ⟨herr, hout, hst, hss, hsg⟩, hchild, -, hmin⟩ :=
     hcallee hvm.1 hvm.2.1 hvm.2.2.1 hvm.2.2.2.1 hvm.2.2.2.2
   -- The verifier stops with no error, so the frame that ends the message is its stopped frame.
-  have hc : child = stopped := by
-    rw [hchild]
-    simp [rollbackOnError, herr]
-  subst hc
+  -- It keeps its own gas, at least the gas of the call less the gas of the verifier.
+  simp only [rollbackOnError, herr, Option.isSome_none, Bool.false_eq_true, ite_false] at hchild
+  replace herr : child.error = none := by rw [hchild]
+  replace hst : child.state = caller.state :=
+    (congrArg Evm.state hchild).trans hst
+  replace hss : child.substate = caller.substate.child :=
+    (congrArg Evm.substate hchild).trans hss
+  replace hsg : msg.gas - VERIFIER_GAS ≤ child.gas := by omega
   have hcd : msg.calldata = verifyCalldata pk (wordBytes m ++ zeros 8) sig := by
     rw [md]
     exact calldata_of_callBytes hpk hsz hsize hold
+  replace hout : child.output = wordBytes (if verdict msg.calldata then 1 else 0) := by
+    rw [hchild, show msg.calldata = msg'.calldata from (congrArg Message.calldata hcov).symm]
+    exact hout
   rw [hcd] at hout
   -- The output range takes the 32 bytes of the word.
   have hw : (wordBytes (verdictWord verdict pk m sig)).extract 0 32 =
@@ -520,7 +527,8 @@ theorem pop_call {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U256}
         Known code message (o + 141) [1] 2624 [(0, wordBytes (verdictWord verdict pk m sig))] g
           ((state.recordAccountRead LEANXMSS_VERIFIER_ADDRESS).recordAccountRead
             message.currentTarget) ss (wordBytes (verdictWord verdict pk m sig)) evm :=
-  (pop_callOn h hfork hpk hsz hcode hpre hdepth hgas hlt).toUnder
+  ((pop_callOn h hfork hpk hsz hcode hpre hdepth hgas hlt).assumption
+    fun _ _ _ => Verifies.upToGas).toUnder
 
 /-! ## The answer -/
 
@@ -578,7 +586,7 @@ theorem pop_checkOn {verdict : ByteArray → Bool} (h : Relocated code o POP_BLO
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The frame has the gas of the check, and the word of its gas is its gas.
     (hgas : POP_GAS ≤ gas) (hlt : gas < 2 ^ 256) :
-    HoareOn fork (Verifies verdict) VerifierMessage
+    HoareOn fork (VerifiesUpToGas verdict) VerifierMessage
       (Known code message o [] 0 [] gas state substate returnData)
       fun evm => ∃ g ss, gas ≤ g + POP_COST ∧ ss.logs = substate.logs ∧
         Known code message (o + 153)
@@ -630,7 +638,8 @@ theorem pop_check {verdict : ByteArray → Bool} (h : Relocated code o POP_BLOCK
           [(0, wordBytes (popWord verdict domain message sigAt))] g
           ((state.recordAccountRead LEANXMSS_VERIFIER_ADDRESS).recordAccountRead
             message.currentTarget) ss (wordBytes (popWord verdict domain message sigAt)) evm :=
-  (pop_checkOn h hdom hsig hsigLt hfork hcode hpre hdepth hgas hlt).toUnder
+  ((pop_checkOn h hdom hsig hsigLt hfork hcode hpre hdepth hgas hlt).assumption
+    fun _ _ _ => Verifies.upToGas).toUnder
 
 /-! ## The calldata of the EIP -/
 
