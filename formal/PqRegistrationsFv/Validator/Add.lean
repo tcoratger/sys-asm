@@ -2,6 +2,7 @@ module
 
 public import PqRegistrationsFv.Input
 public import PqRegistrationsFv.Spec
+public import PqRegistrationsFv.StateGas
 
 /-!
 # A call that adds a request to the validator queue
@@ -111,6 +112,7 @@ theorem tail {S : TransactionState} {ss : Substate} {memory : ByteArray} {g : Na
             loadWord message.calldata 96 32] (storageOf S message.currentTarget)) S evm.state ∧
         evm.substate.logs = ss.logs.push
           { address := message.currentTarget, topics := [], data := logBytes message } ∧
+        evm.state.getStorageOriginal = S.getStorageOriginal ∧
         g ≤ evm.gas + (135500 * storageGasScale fork + 4000) := by
   have hscale := one_le_storageGasScale fork
   evm_step [CODE, CODE_NUMBER, CODE_SIZE]
@@ -118,25 +120,30 @@ theorem tail {S : TransactionState} {ss : Substate} {memory : ByteArray} {g : Na
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by omega) fun g0 ss0 hg0 hl0 => ?_
   iterate 9 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
-    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) hstatic hacc (by omega)
-    fun S1 hw1 hacc1 g1 ss1 hg1 hl1 => ?_
+  refine sstore_then_original (Nat.le_trans (by decide) hfork)
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+    hstatic hacc (by omega)
+    fun S1 hw1 ho1 hacc1 g1 ss1 hg1 hl1 => ?_
   iterate 6 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
-    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) hstatic hacc1 (by omega)
-    fun S2 hw2 hacc2 g2 ss2 hg2 hl2 => ?_
+  refine sstore_then_original (Nat.le_trans (by decide) hfork)
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+    hstatic hacc1 (by omega)
+    fun S2 hw2 ho2 hacc2 g2 ss2 hg2 hl2 => ?_
   iterate 5 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
-    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) hstatic hacc2 (by omega)
-    fun S3 hw3 hacc3 g3 ss3 hg3 hl3 => ?_
+  refine sstore_then_original (Nat.le_trans (by decide) hfork)
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+    hstatic hacc2 (by omega)
+    fun S3 hw3 ho3 hacc3 g3 ss3 hg3 hl3 => ?_
   iterate 5 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
-    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) hstatic hacc3 (by omega)
-    fun S4 hw4 hacc4 g4 ss4 hg4 hl4 => ?_
+  refine sstore_then_original (Nat.le_trans (by decide) hfork)
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+    hstatic hacc3 (by omega)
+    fun S4 hw4 ho4 hacc4 g4 ss4 hg4 hl4 => ?_
   iterate 5 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
-    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) hstatic hacc4 (by omega)
-    fun S5 hw5 hacc5 g5 ss5 hg5 hl5 => ?_
+  refine sstore_then_original (Nat.le_trans (by decide) hfork)
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+    hstatic hacc4 (by omega)
+    fun S5 hw5 ho5 hacc5 g5 ss5 hg5 hl5 => ?_
   -- The log, from memory of either size.
   refine Triple.seq (Triple.consequence (log_memory (message := message) (S := S5) (ss := ss5)
       (g := g5) (t := storageOf S message.currentTarget 3#256) (returnData := returnData)
@@ -148,13 +155,14 @@ theorem tail {S : TransactionState} {ss : Substate} {memory : ByteArray} {g : Na
       hs' hstatic (by omega)) ?_
   refine Triple.exists_pre fun ss6 => Triple.exists_pre fun M => Triple.pure_pre fun hl6 => ?_
   iterate 3 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
-  refine sstore_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
-    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) hstatic hacc5 (by omega)
-    fun S6 hw6 hacc6 g6 ss7 hg6 hl7 => ?_
+  refine sstore_then_original (Nat.le_trans (by decide) hfork)
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
+    hstatic hacc5 (by omega)
+    fun S6 hw6 ho6 hacc6 g6 ss7 hg6 hl7 => ?_
   refine Spec.consequence (stop (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])) (fun _ h => h) ?_
   rintro evm ⟨-, herr, hout, hgas', hst, hss⟩
-  refine ⟨by simpa using herr, hout, ?_, ?_, by omega⟩
+  refine ⟨by simpa using herr, hout, ?_, ?_, ?_, by omega⟩
   · rw [hst]
     rw [funext hw1.1] at hw2
     rw [funext hw2.1] at hw3
@@ -171,6 +179,8 @@ theorem tail {S : TransactionState} {ss : Substate} {memory : ByteArray} {g : Na
     refine setSlot_congr (setSlot_congr (setSlot_congr (setSlot_congr (setSlot_congr
       (setSlot_congr rfl ?_ rfl) ?_ rfl) ?_ rfl) ?_ rfl) ?_ rfl) rfl ?_ <;> bv_omega
   · rw [hss, hl7, hl6, hl5, hl4, hl3, hl2, hl1, hl0]
+  · rw [hst, ho6, ho5, ho4, ho3, ho2, ho1]
+    rfl
 
 /-- PUSH0, PUSH0 and REVERT at the revert label revert with no output, from any memory. -/
 theorem revert_at {S : TransactionState} {ss : Substate} {g : Nat} {memory : ByteArray}
@@ -515,8 +525,10 @@ theorem consolidation_iff (hsize : 80 ≤ message.calldata.size) :
 
 /-- A call from another address does what the EIP's add function says.
 
-The runner may fail only on the message to the verifier. -/
-theorem spec_addOn {verdict : ByteArray → Bool}
+The runner may fail only on the message to the verifier.
+
+A call that adds keeps the words of storage before the transaction. -/
+theorem spec_addOn_original {verdict : ByteArray → Bool}
     -- A fork with PUSH0, SHL and SHR.
     (hfork : .shapella ≤ fork)
     -- The system address runs the system call instead.
@@ -554,7 +566,8 @@ theorem spec_addOn {verdict : ByteArray → Bool}
           evm.error = none ∧ evm.output = .empty ∧
             WritesStorage message.currentTarget store state evm.state ∧
             evm.substate.logs = substate.logs.push
-              { address := message.currentTarget, topics := [], data := data }
+              { address := message.currentTarget, topics := [], data := data } ∧
+            evm.state.getStorageOriginal = state.getStorageOriginal
         | none => Answer state none evm := by
   have hscale := one_le_storageGasScale fork
   -- A call with some value reverts.
@@ -659,8 +672,8 @@ theorem spec_addOn {verdict : ByteArray → Bool}
         LEANXMSS_VERIFIER_ADDRESS).recordAccountRead message.currentTarget) hfork hstatic hacc
         (Or.inr hk.2.1) (by omega))
         (fun _ h => h) ?_
-      rintro evm' ⟨h1, h2, h3, h4, -⟩
-      refine ⟨h1, h2, ?_, ?_⟩
+      rintro evm' ⟨h1, h2, h3, h4, h5, -⟩
+      refine ⟨h1, h2, ?_, ?_, by rw [h5]; rfl⟩
       · rw [← words_registration h2394]
         exact WritesStorage.trans ⟨fun _ => rfl, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩ h3
       · rw [h4, hl2, hl, log_registration h2394]
@@ -680,8 +693,8 @@ theorem spec_addOn {verdict : ByteArray → Bool}
       refine Spec.consequence (tail (g := g - 74)
         (S := state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) hfork hstatic
         hacc (Or.inl rfl) (by omega)) (fun _ h => h) ?_
-      rintro evm' ⟨h1, h2, h3, h4, -⟩
-      refine ⟨h1, h2, ?_, ?_⟩
+      rintro evm' ⟨h1, h2, h3, h4, h5, -⟩
+      refine ⟨h1, h2, ?_, ?_, by rw [h5]; rfl⟩
       · rw [← words_consolidation h128]
         exact WritesStorage.trans ⟨fun _ => rfl, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩ h3
       · rw [h4, hl, log_consolidation h128]
@@ -693,6 +706,57 @@ theorem spec_addOn {verdict : ByteArray → Bool}
   · -- Any other size reverts.
     simp only [h128, ↓reduceIte]
     exact SpecOn.of_spec (revert_size hreads hfork hdata h2394 h128 (by omega))
+
+/-- A call from another address does what the EIP's add function says.
+
+The runner may fail only on the message to the verifier. -/
+theorem spec_addOn {verdict : ByteArray → Bool}
+    -- A fork with PUSH0, SHL and SHR.
+    (hfork : .shapella ≤ fork)
+    -- The system address runs the system call instead.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The call may write storage and log.
+    (hstatic : message.isStatic = false)
+    -- The contract exists, so its storage can be written.
+    (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    -- The verifier holds its code, and no precompile sits at its address.
+    (hcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
+      .ok Verifier.CODE)
+    (hpre : ∀ address, message.txEnv.precompiles LEANXMSS_VERIFIER_ADDRESS = some address →
+      Precompiles.isPrecompile fork address.toU256.toNat = false)
+    -- The call to the verifier stays within the depth limit.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- CALLDATASIZE pushes the size of the input as a word.
+    (hdata : message.calldata.size < 2 ^ 256)
+    -- Enough gas for the slowest path, a registration the verifier accepts.
+    -- The six storage writes take 5 * 22,100 + 25,000 = 135,500 units, times the scale:
+    -- each costs at most 22,100, and EthLib's rule for the last write asks 25,000 left.
+    -- The rest is below 30,000: the head with its cold SLOAD 2,157,
+    -- the checks of the size and the PQ data 44,
+    -- the check 23,567 with the cold call and the verifier, the sweep 31,
+    -- and the enqueue without its writes at most 4,000, with its SLOAD, memory and LOG0.
+    (hgas : 135500 * storageGasScale fork + 30000 ≤ gas)
+    -- GAS pushes the gas left as a word.
+    (hlt : gas < 2 ^ 256) :
+    SpecOn fork (VerifiesUpToGas verdict) VerifierMessage
+      (At CODE message 0 [] .empty gas state substate returnData)
+      fun evm =>
+        match addValidator verdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
+            message.caller message.value message.calldata
+            (storageOf state message.currentTarget) with
+        | some (store, data) =>
+          evm.error = none ∧ evm.output = .empty ∧
+            WritesStorage message.currentTarget store state evm.state ∧
+            evm.substate.logs = substate.logs.push
+              { address := message.currentTarget, topics := [], data := data }
+        | none => Answer state none evm := by
+  refine (spec_addOn_original hfork hcaller hstatic hacc hcode hpre hdepth hdata hgas
+    hlt).consequence (fun _ h => h) fun evm => ?_
+  generalize addValidator verdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
+    message.caller message.value message.calldata (storageOf state message.currentTarget) = add
+  rcases add with _ | ⟨store, data⟩
+  · exact id
+  · exact fun ⟨h1, h2, h3, h4, _⟩ => ⟨h1, h2, h3, h4⟩
 
 /-- A call from another address does what the EIP's add function says.
 
