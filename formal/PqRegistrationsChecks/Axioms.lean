@@ -511,3 +511,39 @@ info: 'PqRegistrationsFv.Builder.stateGas_le_builder' depends on axioms: [propex
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Builder.stateGas_le_builder
+
+/--
+info: 'PqRegistrationsFv.Validator.processCreateMessage_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.processCreateMessage_stateGas
+
+/--
+info: 'PqRegistrationsFv.Validator.processCreateMessage_getAccountCode_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.processCreateMessage_getAccountCode_stateGas
+
+/--
+info: 'PqRegistrationsFv.Validator.runFrame_initcode_reverts_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.runFrame_initcode_reverts_stateGas
+
+/--
+info: 'PqRegistrationsFv.Builder.processCreateMessage_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.processCreateMessage_stateGas
+
+/--
+info: 'PqRegistrationsFv.Builder.processCreateMessage_getAccountCode_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.processCreateMessage_getAccountCode_stateGas
+
+/--
+info: 'PqRegistrationsFv.Builder.runFrame_initcode_reverts_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.runFrame_initcode_reverts_stateGas

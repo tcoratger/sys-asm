@@ -15,6 +15,8 @@ public import PqRegistrationsFv.Builder.SystemCall
 public import PqRegistrationsFv.Bounded
 public import PqRegistrationsFv.Constructor
 public import PqRegistrationsFv.Deploy
+public import PqRegistrationsFv.CtorExact
+public import PqRegistrationsFv.DeployStateGas
 public import PqRegistrationsFv.VerifierAnyGas
 public import PqRegistrationsFv.KnownG
 public import PqRegistrationsFv.AnyGas
