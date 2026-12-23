@@ -2,6 +2,7 @@ module
 
 public import PqRegistrationsFv.Spec
 public import EthLib.Execution.Proofs.State.FreshSlots
+public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
 public import EthLib.Execution.Proofs.Evm.Instructions.Storage
 public import Mathlib.Data.Finset.Basic
 
@@ -24,7 +25,7 @@ open EthLib.Execution.Evm
 open EthLib.Execution.Evm.GasCosts
 open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage)
-open EthLib.Execution.Blocks.RequestQueue (setSlot)
+open EthLib.Execution.Blocks.RequestQueue (setSlot sstore_writes)
 
 variable {fork : Fork}
 
@@ -244,42 +245,6 @@ open EthLib.Execution.Evm.Logic
 variable {code : ByteArray} {message : Message fork} {memory : ByteArray} {substate : Substate}
   {returnData : ByteArray}
 
-/-- From Berlin, SSTORE writes `new` at the slot `key`, and keeps the words before the transaction.
-
-The budget is that of one counter, as for the other writes of the contracts. -/
-theorem sstore_writes_original (hfork : .berlin ≤ fork) {pc : Nat} {key new : U256}
-    {rest : List U256} {gas : Nat} {S : TransactionState} (hlt : pc < code.size)
-    (hbyte : code[pc] = 0x55) (hstatic : message.isStatic = false)
-    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
-    (hgas : 25000 * storageGasScale fork ≤ gas) :
-    ∃ S', WritesStorage message.currentTarget
-        (setSlot (storageOf S message.currentTarget) key new) S S' ∧
-      S'.getStorageOriginal = S.getStorageOriginal ∧
-      Hoare fork (At code message pc (key :: new :: rest) memory gas S substate returnData)
-        fun evm => ∃ g ss, gas ≤ g + 22100 * storageGasScale fork ∧ ss.logs = substate.logs ∧
-          At code message (pc + 1) rest memory g S' ss returnData evm := by
-  have hscale := one_le_storageGasScale fork
-  have hcost := sstoreTotalCost_le hfork
-    (S.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-    (S.getStorage message.currentTarget (U256.toBeBytes key)) new
-    (AccessKind.of (U256.toBeBytes key) (substate.accessedStorageKeys.getD message.currentTarget ∅))
-  obtain ⟨S', hs, ho, horig, ha, hc, -, h⟩ := sstore_of_account (code := code) (pc := pc)
-    (gas := gas) (rest := rest) (key := key) (new := new) (memory := memory)
-    (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic rfl
-    (by simp only [CALL_STIPEND]; omega) (by omega) hacc
-  refine ⟨S', ⟨fun slot => ?_, fun o k hne => ho o k (.inl hne), ha, hc⟩, horig,
-    Triple.consequence h (fun _ h => h) fun evm h => by
-      refine ⟨_, _, ?_, ?_, h⟩
-      · omega
-      · rfl⟩
-  unfold storageOf setSlot
-  by_cases hk : slot = key
-  · subst hk
-    simp only [ite_true]
-    exact hs
-  · simp only [hk, ite_false]
-    exact ho _ _ (.inr fun e => hk (U256.toBeBytes_inj e))
-
 /-- SSTORE of `new` at the slot `key`, then a specification from the frame after it.
 
 The frame after it keeps the words before the transaction. -/
@@ -295,7 +260,7 @@ theorem sstore_then_original (hfork : .berlin ≤ fork) {pc : Nat} {key new : U2
       gas ≤ g + 22100 * storageGasScale fork → ss.logs = substate.logs →
       Spec fork (At code message (pc + 1) rest memory g S' ss returnData) Q) :
     Spec fork (At code message pc (key :: new :: rest) memory gas S substate returnData) Q := by
-  obtain ⟨S', hw, horig, h⟩ := sstore_writes_original (rest := rest) (memory := memory)
+  obtain ⟨S', hw, horig, h⟩ := sstore_writes (rest := rest) (memory := memory)
     (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic hacc hgas
   exact Triple.seq h (Triple.of_gas_logs fun g ss hg hl =>
     next S' hw horig (by rw [hw.2.2.1]; exact hacc) g ss hg hl)
