@@ -364,13 +364,10 @@ theorem calldata_of_callBytes {memory pk sig : ByteArray} {m : U256} (hpk : pk.s
   simp [hcs]
 
 /-- A call to an account pays at most 3,000 for the access, the cold price from Glamsterdam. -/
-theorem callBaseCost_le (fork : Fork) (cold : Bool) : callBaseCost fork cold ≤ 3000 := by
+theorem callBaseCost_le (fork : Fork) (access : AccessKind) : callBaseCost fork access ≤ 3000 := by
   unfold callBaseCost accountAccessCost
-  split
-  · split
-    · split <;> decide
-    · decide
-  · split <;> decide
+  cases access <;> repeat' split
+  all_goals decide
 
 /-- The call that forwards all its gas gives the verifier its gas, and costs at most its own. -/
 theorem callGas_bounds {fork : Fork} (hfork : .shapella ≤ fork) {extra : Nat} (hextra : extra ≤ 3000)
@@ -425,8 +422,8 @@ theorem pop_call {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U256}
     rw [hsize]
     decide
   have hbase := callBaseCost_le fork
-    (decide (EthLib.Base.toAddressMasked 1408972281111343184203052841954552627050088006787#256 ∉
-      substate.accessedAddresses))
+    (AccessKind.of (EthLib.Base.toAddressMasked
+      1408972281111343184203052841954552627050088006787#256) substate.accessedAddresses)
   have hroute := callKindRoute (kind := .staticcall) (route := none)
     (asked := BitVec.ofNat 256 gas) (byte := 0xfa) (op := .staticcall)
     (to := 1408972281111343184203052841954552627050088006787#256) (inputStart := 0)
