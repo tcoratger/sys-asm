@@ -17,7 +17,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.Callee
 namespace PqRegistrationsFv
 
 open EthLib.Base (Fork)
-open EthLib.Execution.Evm (Message Evm Substate wordBytes)
+open EthLib.Execution.Evm (Message Evm Substate wordBytes precompileAddress)
 open EthLib.Execution.Evm.Logic (RunsAs)
 open EthLib.Execution.State (TransactionState)
 
@@ -54,5 +54,14 @@ def VerifierAnswers (verdict : ByteArray → Bool) (message : Message fork)
 abbrev Verifies (verdict : ByteArray → Bool) :
     Evm fork Nat → Message fork → Evm fork Nat → Prop :=
   RunsAs Verifier.CODE VerifierCall (VerifierAnswers verdict)
+
+/-- A message of the verifier code that the assumption on the verifier covers.
+
+It has a target, moves no value, runs no precompile, and is a call of the contracts. -/
+def VerifierMessage (caller : Evm fork Nat) (message : Message fork) : Prop :=
+  message.code = Verifier.CODE ∧ message.target.isSome = true ∧
+    ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) ∧
+    precompileAddress fork message = none ∧
+    VerifierCall message caller.state caller.substate.child
 
 end PqRegistrationsFv
