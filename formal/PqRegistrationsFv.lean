@@ -19,6 +19,8 @@ public import PqRegistrationsFv.KnownG
 public import PqRegistrationsFv.AnyGas
 public import PqRegistrationsFv.WritesG
 public import PqRegistrationsFv.ProofOfPossessionAnyGas
+public import PqRegistrationsFv.AnyMeter
+public import PqRegistrationsFv.ProofOfPossessionAnyMeter
 public import PqRegistrationsFv.Validator.Safe
 public import PqRegistrationsFv.Builder.Safe
 public import PqRegistrationsFv.Xmss
