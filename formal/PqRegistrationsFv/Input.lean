@@ -57,4 +57,22 @@ theorem callerBytes (c : Address) :
       EthLib.Execution.Blocks.RequestQueue.byteAtOrZero_wordBytes_shl _ hi]
   · rw [ite_eq_right hi, ite_eq_right (by omega)]
 
+/-! ## States with more reads -/
+
+/-- A state with more reads holds the storage of the state it reads more than. -/
+theorem storageOf_readsMore {state S : EthLib.Execution.State.TransactionState}
+    (h : state.ReadsMore S) (target : Address) :
+    EthLib.Execution.Blocks.SystemContract.storageOf S target =
+      EthLib.Execution.Blocks.SystemContract.storageOf state target := by
+  rw [h.rest]
+  rfl
+
+/-- A state with more reads keeps the storage and the rest of the state it reads more than. -/
+theorem writesStorage_readsMore {state S : EthLib.Execution.State.TransactionState}
+    (h : state.ReadsMore S) (target : Address) :
+    EthLib.Execution.Blocks.SystemContract.WritesStorage target
+      (EthLib.Execution.Blocks.SystemContract.storageOf state target) state S := by
+  rw [h.rest]
+  exact ⟨fun _ => rfl, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+
 end PqRegistrationsFv.Input

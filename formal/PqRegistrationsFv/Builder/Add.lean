@@ -1,6 +1,7 @@
 module
 
 public import PqRegistrationsFv.Input
+public import PqRegistrationsFv.AddOn
 public import PqRegistrationsFv.StateGas
 
 /-!
@@ -22,7 +23,8 @@ open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage Answer
   storageOf_recordStorageRead)
 open EthLib.Execution.Blocks.RequestQueue (setSlot setSlot_congr sstore_then sload_then)
-open PqRegistrationsFv.Input (xor_size loadWord_eq_of_extract callerBytes)
+open PqRegistrationsFv.Input (xor_size loadWord_eq_of_extract callerBytes storageOf_readsMore
+  writesStorage_readsMore)
 
 variable {fork : Fork} {message : Message fork} {gas : Nat} {state : TransactionState}
   {substate : Substate} {returnData : ByteArray}
@@ -267,13 +269,20 @@ theorem revert_check {S : TransactionState} {ss : Substate} {g : Nat} {memory : 
   iterate 2 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
   exact revert_at hreads hfork (by simp [STACK_LIMIT]) (by omega)
 
+/-- A check that passes reaches the enqueue, as a triple. -/
+theorem check_passesH {S : TransactionState} {ss : Substate} {g : Nat} {memory : ByteArray}
+    {err : U256} (herr : err = 0) (hgas : 100 ≤ g) :
+    Hoare fork (At CODE message 234 [err] memory g S ss returnData)
+      (At CODE message 238 [] memory (g - 13) S ss returnData) := by
+  iterate 2 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
+  exact Triple.of_imp fun _ h => h
+
 /-- A check that passes reaches the enqueue. -/
 theorem check_passes {S : TransactionState} {ss : Substate} {g : Nat} {memory : ByteArray}
     {err : U256} {Q : Evm fork Nat → Prop} (herr : err = 0) (hgas : 100 ≤ g)
     (next : Spec fork (At CODE message 238 [] memory (g - 13) S ss returnData) Q) :
-    Spec fork (At CODE message 234 [err] memory g S ss returnData) Q := by
-  iterate 2 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
-  exact next
+    Spec fork (At CODE message 234 [err] memory g S ss returnData) Q :=
+  Triple.seq (check_passesH herr hgas) next
 
 /-! ## The request of the EIP -/
 
@@ -332,6 +341,124 @@ theorem log_builder (hsize : message.calldata.size = 2352) :
 
 /-! ## The call -/
 
+/-! ## Up to the enqueue -/
+
+/-- A running frame at the enqueue, at most 25,801 gas below `gas`, with reads only since `state`.
+
+- Its memory holds the 2,624 bytes of the check.
+- Its logs are those of `substate`.
+- The add function accepts, with the words that the enqueue stores and its log. -/
+def AtEnqueue (verdict : ByteArray → Bool) (message : Message fork) (state : TransactionState)
+    (substate : Substate) (gas : Nat) (evm : Evm fork Nat) : Prop :=
+  ∃ g S ss rd, At CODE message 238 [] evm.memory g S ss rd evm ∧
+    evm.memory.size = 2624 ∧ gas ≤ g + 25801 ∧ state.ReadsMore S ∧ ss.logs = substate.logs ∧
+    addB verdict message state = some (insert [message.caller.toU256,
+        loadWord message.calldata 0 32, loadWord message.calldata 32 32,
+        bitwiseShl 64#256 (bitwiseShr 64#256 (loadWord message.calldata 64 32))]
+        (storageOf state message.currentTarget), logBytes message)
+
+/-- A frame that reverts as the add function rejects, or a frame at the enqueue. -/
+def RevertOrEnqueue (verdict : ByteArray → Bool) (message : Message fork)
+    (state : TransactionState) (substate : Substate) (gas : Nat) (evm : Evm fork Nat) : Prop :=
+  (evm.running = false ∧ Answer state none evm ∧ addB verdict message state = none) ∨
+    AtEnqueue verdict message state substate gas evm
+
+/-- A revert on a call that the add function rejects. -/
+theorem revertOn {verdict : ByteArray → Bool} {P : Evm fork Nat → Prop}
+    (hadd : addB verdict message state = none) (h : Spec fork P (Answer state none)) :
+    HoareOn fork (VerifiesUpToGas verdict) VerifierMessage P
+      (RevertOrEnqueue verdict message state substate gas) :=
+  HoareOn.consequence (SpecOn.of_spec h) (fun _ h => h) fun _ h => .inl ⟨h.1, h.2, hadd⟩
+
+/-- A call from another address reverts as the add function rejects, or reaches the enqueue.
+
+It reaches the enqueue with at most 25,801 gas spent, with only reads of the state. -/
+theorem reach_enqueue {verdict : ByteArray → Bool}
+    (hfork : .shapella ≤ fork) (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    (hcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
+      .ok Verifier.CODE)
+    (hpre : ∀ address, message.txEnv.precompiles LEANXMSS_VERIFIER_ADDRESS = some address →
+      Precompiles.isPrecompile fork address.toU256.toNat = false)
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT) (hdata : message.calldata.size < 2 ^ 256)
+    (hgas : 26100 ≤ gas) (hlt : gas < 2 ^ 256) :
+    HoareOn fork (VerifiesUpToGas verdict) VerifierMessage
+      (At CODE message 0 [] .empty gas state substate returnData)
+      (RevertOrEnqueue verdict message state substate gas) := by
+  by_cases hv : message.value = 0
+  case neg =>
+    exact revertOn (by simp only [addB, addBuilder, hv, false_and, ↓reduceIte])
+      (revert_value hcaller hv hfork (by omega))
+  by_cases hinh : storageOf state message.currentTarget 0 = INHIBITOR
+  · exact revertOn (by simp only [addB, addBuilder, hinh, ne_eq, not_true_eq_false, false_and,
+      and_false, ↓reduceIte]) (revert_inhibitor hcaller hv hinh hfork (by omega))
+  -- The head: the caller, the value and the inhibitor.
+  refine HoareOn.seq (HoareOn.of_hoare (head hcaller hv hinh hfork (by omega))) ?_
+  refine HoareOn.of_exists
+    (R := fun (x : { p : Nat × Substate //
+        p.1 ≤ gas ∧ gas ≤ p.1 + 2200 ∧ p.2.logs = substate.logs }) evm =>
+      At CODE message 72 [] .empty x.1.1
+        (state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) x.1.2 returnData evm)
+    (fun _ ⟨g, ss, hg, hg', hl, h⟩ => ⟨⟨(g, ss), hg, hg', hl⟩, h⟩) fun x => ?_
+  obtain ⟨hg, hg', hl⟩ := x.2
+  generalize x.1.1 = g at hg hg' ⊢
+  generalize x.1.2 = ss at hl ⊢
+  have hreads : TransactionState.ReadsAs
+      (state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) state :=
+    (TransactionState.ReadsAs.refl _).recordStorageRead _ _
+  have hmore := TransactionState.ReadsMore.recordStorageRead state message.currentTarget
+    (U256.toBeBytes 0)
+  -- An input of another size reverts.
+  by_cases h2352 : message.calldata.size = 2352
+  case neg =>
+    exact revertOn (by simp only [addB, addBuilder, h2352, false_and, and_false, ↓reduceIte])
+      (revert_size hreads hfork hdata h2352 (by omega))
+  -- The check of the proof of possession.
+  refine HoareOn.seq (HoareOn.of_hoare (to_check h2352 (by omega))) ?_
+  refine HoareOn.seq (HoareOn.consequence (pop_checkOn (o := 81) (sigAt := 88)
+    (verdict := verdict) (gas := g - 21) (substate := ss) (returnData := returnData)
+    (state := state.recordStorageRead message.currentTarget (U256.toBeBytes 0))
+    relocated_builder
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE, BUILDER_POP_DOMAIN])
+    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by decide) hfork hcode hpre hdepth
+    (by unfold POP_GAS; omega) (by omega)) (fun _ h => known_of_at_empty h) fun _ h => h) ?_
+  -- From each gas and substate after the check.
+  refine HoareOn.of_exists
+    (R := fun (y : { p : Nat × Substate //
+        g - 21 ≤ p.1 + POP_COST ∧ p.2.logs = ss.logs }) evm =>
+      Known CODE message (81 + 153)
+        [bitwiseOr (bitwiseXor 1#256 (popWord verdict BUILDER_POP_DOMAIN message 88)) 0#256]
+        2624 [(0, wordBytes (popWord verdict BUILDER_POP_DOMAIN message 88))] y.1.1
+        (((state.recordStorageRead message.currentTarget (U256.toBeBytes 0)).recordAccountRead
+          LEANXMSS_VERIFIER_ADDRESS).recordAccountRead message.currentTarget) y.1.2
+        (wordBytes (popWord verdict BUILDER_POP_DOMAIN message 88)) evm)
+    (fun _ ⟨g', ss', hg, hl, h⟩ => ⟨⟨(g', ss'), hg, hl⟩, h⟩) fun y => ?_
+  obtain ⟨hg2, hl2⟩ := y.2
+  generalize y.1.1 = g2 at hg2 ⊢
+  generalize y.1.2 = ss2 at hl2 ⊢
+  unfold POP_COST CALL_COST VERIFIER_GAS at hg2
+  have hcall := pop_calldata_builder (domain := BUILDER_POP_DOMAIN) h2352
+  by_cases hver : verdict (verifyCalldata (popKey message)
+      (wordBytes (popHash BUILDER_POP_DOMAIN message) ++ zeros 8) (popSig message 88)) = true
+  · -- The verifier accepts: the frame reaches the enqueue.
+    have herr := err_eq_zero.mpr hver
+    refine HoareOn.of_hoare fun evm hk => ?_
+    obtain ⟨after, reach, hat⟩ := check_passesH (memory := evm.memory) herr (by omega) evm hk.1
+    refine ⟨after, reach, .inr ⟨_, _, _, _, by rw [hat.2.2.2.2.2.1]; exact hat,
+      by rw [hat.2.2.2.2.2.1]; exact hk.2.1, by omega,
+      (hmore.trans (TransactionState.ReadsMore.recordAccountRead _ _)).trans
+        (TransactionState.ReadsMore.recordAccountRead _ _), hl2.trans hl, ?_⟩⟩
+    rw [hcall] at hver
+    simp only [addB, addBuilder, hv, hinh, h2352, hver, ne_eq, not_false_eq_true, and_self,
+      ↓reduceIte]
+    rw [words_builder h2352, log_builder h2352]
+  · -- The verifier rejects: the call reverts.
+    have herr : bitwiseOr (bitwiseXor 1#256 (popWord verdict BUILDER_POP_DOMAIN message 88))
+        0#256 ≠ 0 := fun h => hver (err_eq_zero.mp h)
+    rw [hcall] at hver
+    refine revertOn ?_ fun evm hk => revert_check (memory := evm.memory)
+      ((hreads.recordAccountRead _).recordAccountRead _) hfork herr (by omega) evm hk.1
+    simp only [addB, addBuilder, hver, Bool.false_eq_true, and_false, ↓reduceIte]
+
 /-- A call from another address does what the EIP's add function says.
 
 The runner may fail only on the message to the verifier.
@@ -381,109 +508,18 @@ theorem spec_addOn_original {verdict : ByteArray → Bool}
             evm.state.getStorageOriginal = state.getStorageOriginal
         | none => Answer state none evm := by
   have hscale := one_le_storageGasScale fork
-  -- A call with some value reverts.
-  by_cases hv : message.value = 0
-  case neg =>
-    have hadd : addBuilder verdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
-        message.caller message.value message.calldata
-        (storageOf state message.currentTarget) = none := by
-      simp only [addBuilder, hv, false_and, ↓reduceIte]
-    simp only [hadd]
-    exact SpecOn.of_spec (revert_value hcaller hv hfork (by omega))
-  -- A call while the queue is disabled reverts.
-  by_cases hinh : storageOf state message.currentTarget 0 = INHIBITOR
-  · have hadd : addBuilder verdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
-        message.caller message.value message.calldata
-        (storageOf state message.currentTarget) = none := by
-      simp only [addBuilder, hinh, ne_eq, not_true_eq_false, false_and, and_false, ↓reduceIte]
-    simp only [hadd]
-    exact SpecOn.of_spec (revert_inhibitor hcaller hv hinh hfork (by omega))
-  -- The head: the caller, the value and the inhibitor.
-  refine HoareOn.seq (HoareOn.of_hoare (head hcaller hv hinh hfork (by omega))) ?_
-  refine HoareOn.of_exists
-    (R := fun (x : { p : Nat × Substate //
-        p.1 ≤ gas ∧ gas ≤ p.1 + 2200 ∧ p.2.logs = substate.logs }) evm =>
-      At CODE message 72 [] .empty x.1.1
-        (state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) x.1.2 returnData evm)
-    (fun _ ⟨g, ss, hg, hg', hl, h⟩ => ⟨⟨(g, ss), hg, hg', hl⟩, h⟩) fun x => ?_
-  obtain ⟨hg, hg', hl⟩ := x.2
-  generalize x.1.1 = g at hg hg' ⊢
-  generalize x.1.2 = ss at hl ⊢
-  have hreads : TransactionState.ReadsAs
-      (state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) state :=
-    (TransactionState.ReadsAs.refl _).recordStorageRead _ _
-  -- An input of another size reverts.
-  by_cases h2352 : message.calldata.size = 2352
-  case neg =>
-    have hadd : addBuilder verdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
-        message.caller message.value message.calldata
-        (storageOf state message.currentTarget) = none := by
-      simp only [addBuilder, h2352, false_and, and_false, ↓reduceIte]
-    simp only [hadd]
-    exact SpecOn.of_spec (revert_size hreads hfork hdata h2352 (by omega))
-  -- The check of the proof of possession.
-  refine HoareOn.seq (HoareOn.of_hoare (to_check h2352 (by omega))) ?_
-  refine HoareOn.seq (HoareOn.consequence (pop_checkOn (o := 81) (sigAt := 88)
-    (verdict := verdict) (gas := g - 21) (substate := ss) (returnData := returnData)
-    (state := state.recordStorageRead message.currentTarget (U256.toBeBytes 0))
-    relocated_builder
-    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE, BUILDER_POP_DOMAIN])
-    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by decide) hfork hcode hpre hdepth
-    (by unfold POP_GAS; omega) (by omega)) (fun _ h => known_of_at_empty h) fun _ h => h) ?_
-  -- From each gas and substate after the check.
-  refine HoareOn.of_exists
-    (R := fun (y : { p : Nat × Substate //
-        g - 21 ≤ p.1 + POP_COST ∧ p.2.logs = ss.logs }) evm =>
-      Known CODE message (81 + 153)
-        [bitwiseOr (bitwiseXor 1#256 (popWord verdict BUILDER_POP_DOMAIN message 88)) 0#256]
-        2624 [(0, wordBytes (popWord verdict BUILDER_POP_DOMAIN message 88))] y.1.1
-        (((state.recordStorageRead message.currentTarget (U256.toBeBytes 0)).recordAccountRead
-          LEANXMSS_VERIFIER_ADDRESS).recordAccountRead message.currentTarget) y.1.2
-        (wordBytes (popWord verdict BUILDER_POP_DOMAIN message 88)) evm)
-    (fun _ ⟨g', ss', hg, hl, h⟩ => ⟨⟨(g', ss'), hg, hl⟩, h⟩) fun y => ?_
-  obtain ⟨hg2, hl2⟩ := y.2
-  generalize y.1.1 = g2 at hg2 ⊢
-  generalize y.1.2 = ss2 at hl2 ⊢
-  unfold POP_COST CALL_COST VERIFIER_GAS at hg2
-  have hcall := pop_calldata_builder (domain := BUILDER_POP_DOMAIN) h2352
-  by_cases hver : verdict (verifyCalldata (popKey message)
-      (wordBytes (popHash BUILDER_POP_DOMAIN message) ++ zeros 8) (popSig message 88)) = true
-  · -- The verifier accepts: the request is added.
-    have herr := err_eq_zero.mpr hver
-    rw [hcall] at hver
-    have hadd : addBuilder verdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
-        message.caller message.value message.calldata
-        (storageOf state message.currentTarget) =
-        some (insert (builderWords message.caller (message.calldata.extract 0 48)
-            (message.calldata.extract 48 88)) (storageOf state message.currentTarget),
-          builderLog message.caller (message.calldata.extract 0 48)
-            (message.calldata.extract 48 88)) := by
-      simp only [addBuilder, hv, hinh, h2352, hver, ne_eq, not_false_eq_true, and_self,
-        ↓reduceIte]
-    simp only [hadd]
-    refine SpecOn.of_spec fun evm hk => ?_
-    refine (check_passes (memory := evm.memory) herr (by omega) ?_) evm hk.1
-    refine Spec.consequence (tail (g := g2 - 13) (S := ((state.recordStorageRead
-      message.currentTarget (U256.toBeBytes 0)).recordAccountRead
-      LEANXMSS_VERIFIER_ADDRESS).recordAccountRead message.currentTarget) hfork hstatic hacc
-      hk.2.1 (by omega))
-      (fun _ h => h) ?_
-    rintro evm' ⟨h1, h2, h3, h4, h5, -⟩
-    refine ⟨h1, h2, ?_, ?_, by rw [h5]; rfl⟩
-    · rw [← words_builder h2352]
-      exact WritesStorage.trans ⟨fun _ => rfl, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩ h3
-    · rw [h4, hl2, hl, log_builder h2352]
-  · -- The verifier rejects: the call reverts.
-    have herr : bitwiseOr (bitwiseXor 1#256 (popWord verdict BUILDER_POP_DOMAIN message 88))
-        0#256 ≠ 0 := fun h => hver (err_eq_zero.mp h)
-    rw [hcall] at hver
-    have hadd : addBuilder verdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
-        message.caller message.value message.calldata
-        (storageOf state message.currentTarget) = none := by
-      simp only [addBuilder, hver, Bool.false_eq_true, and_false, ↓reduceIte]
-    simp only [hadd]
-    exact SpecOn.of_spec fun evm hk => revert_check (memory := evm.memory)
-      ((hreads.recordAccountRead _).recordAccountRead _) hfork herr (by omega) evm hk.1
+  -- Up to the enqueue or a revert, then the enqueue.
+  refine HoareOn.seq (reach_enqueue hfork hcaller hcode hpre hdepth hdata (by omega) hlt)
+    (HoareOn.of_hoare ?_)
+  rintro evm (⟨hstop, hans, hadd⟩ | ⟨g, S, ss, rd, hat, hmem, hg, hmore, hl, hadd⟩)
+  · exact ⟨evm, .refl _, hstop, by rw [show addBuilder _ _ _ _ _ _ = _ from hadd]; exact hans⟩
+  obtain ⟨fin, reach, hstop, h1, h2, h3, h4, h5, -⟩ := tail (g := g) (S := S) (ss := ss)
+    (returnData := rd) hfork hstatic (by rw [hmore.rest]; exact hacc) hmem (by omega) evm hat
+  refine ⟨fin, reach, hstop, ?_⟩
+  rw [show addBuilder _ _ _ _ _ _ = _ from hadd]
+  refine ⟨h1, h2, ?_, by rw [h4, hl], by rw [h5, hmore.getStorageOriginal]⟩
+  rw [storageOf_readsMore hmore] at h3
+  exact (writesStorage_readsMore hmore _).trans h3
 
 /-- A call from another address does what the EIP's add function says.
 

@@ -1,6 +1,6 @@
 module
 
-public import PqRegistrationsFv.Spec
+public import PqRegistrationsFv.AddOn
 public import PqRegistrationsFv.VerifierAnyGas
 public import EthLib.Execution.Proofs.Evm.Logic.Known
 public import EthLib.Execution.Proofs.Evm.Logic.Route
@@ -48,18 +48,6 @@ def AddSafe (add : Option ((U256 → U256) × ByteArray)) (message : Message for
           { address := message.currentTarget, topics := [], data := data }
     | none => False) ∧
   (ended.error ≠ none → TransactionState.ReadsAs ended.state state ∧ ended.output = .empty)
-
-/-- The add function of the validator contract on a message. -/
-abbrev addV (verdict : ByteArray → Bool) (message : Message fork) (state : TransactionState) :
-    Option ((U256 → U256) × ByteArray) :=
-  addValidator verdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat) message.caller
-    message.value message.calldata (storageOf state message.currentTarget)
-
-/-- The add function of the builder contract on a message. -/
-abbrev addB (verdict : ByteArray → Bool) (message : Message fork) (state : TransactionState) :
-    Option ((U256 → U256) × ByteArray) :=
-  addBuilder verdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat) message.caller
-    message.value message.calldata (storageOf state message.currentTarget)
 
 /-- From Paris, a message to code ends as the run of its frame, rolled back on an error.
 
