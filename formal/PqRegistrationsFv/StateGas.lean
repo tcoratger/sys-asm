@@ -37,17 +37,16 @@ def applyWrites (writes : List (U256 × U256)) (read : U256 → U256) : U256 →
 def writtenSlots (writes : List (U256 × U256)) : Finset U256 :=
   (writes.map Prod.fst).toFinset
 
-/-- The slots of `K` whose word is not zero in `read`, and was zero before the transaction. -/
+/-- The given slots whose word is not zero in the storage, and was zero before the transaction. -/
 def freshIn (original read : U256 → U256) (K : Finset U256) : Finset U256 :=
   K.filter fun k => original k = 0 ∧ read k ≠ 0
 
-/-- A slot of `K` is fresh in `read` when its word is not zero, and was zero before. -/
+/-- A given slot is fresh in the storage when its word is not zero, and was zero before. -/
 theorem mem_freshIn {original read : U256 → U256} {K : Finset U256} {k : U256} :
     k ∈ freshIn original read K ↔ k ∈ K ∧ original k = 0 ∧ read k ≠ 0 :=
   Finset.mem_filter
 
-/-- The slots of `K` fresh in two storages that differ only at a slot of `K` differ only there.
--/
+/-- Storages that differ only at a given slot have fresh given slots that differ only there. -/
 theorem card_freshIn_setSlot (original read : U256 → U256) {K : Finset U256} {k : U256}
     (hk : k ∈ K) (word : U256) :
     ((freshIn original (setSlot read k word) K).card : Int) - (freshIn original read K).card =
@@ -82,7 +81,7 @@ theorem writeStateGas_eq (hfork : .glamsterdam ≤ fork) (original current new :
 
 /-- From Glamsterdam, writes pay the state gas of a new slot per slot that they make fresh.
 
-The slots `K` hold every slot that the writes write. -/
+The given slots hold every slot that the writes write. -/
 theorem writesStateGas_eq (hfork : .glamsterdam ≤ fork) (original : U256 → U256)
     {K : Finset U256} :
     ∀ (writes : List (U256 × U256)) (read : U256 → U256), writtenSlots writes ⊆ K →
@@ -136,7 +135,7 @@ theorem insertStateGas_eq (hfork : .glamsterdam ≤ fork) (original : U256 → U
 
 /-- From Glamsterdam, the writes of an insertion pay state gas only for slots that are zero.
 
-Each slot it charges was zero before the transaction and is zero in `read`.
+Each slot it charges was zero before the transaction and is zero in the storage now.
 
 So a write over a word that is not zero pays no state gas. -/
 theorem insertStateGas_le (hfork : .glamsterdam ≤ fork) (original : U256 → U256)
@@ -187,7 +186,7 @@ def originalOf (state : TransactionState) (address : Address) (slot : U256) : U2
 
 /-- A write of storage changes the fresh slots of the state only at the slots it may change.
 
-The state keeps the words before the transaction, and changes no slot outside `K`. -/
+The state keeps the words before the transaction, and changes no slot outside the given ones. -/
 theorem card_freshSlots_of_writesStorage {target : Address} {store : U256 → U256}
     {S post : TransactionState} (K : Finset U256) (hw : WritesStorage target store S post)
     (horig : post.getStorageOriginal = S.getStorageOriginal)
@@ -245,7 +244,7 @@ open EthLib.Execution.Evm.Logic
 variable {code : ByteArray} {message : Message fork} {memory : ByteArray} {substate : Substate}
   {returnData : ByteArray}
 
-/-- SSTORE of `new` at the slot `key`, then a specification from the frame after it.
+/-- SSTORE of a word at a slot, then a specification from the frame after it.
 
 The frame after it keeps the words before the transaction. -/
 theorem sstore_then_original (hfork : .berlin ≤ fork) {pc : Nat} {key new : U256}

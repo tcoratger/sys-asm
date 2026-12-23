@@ -10,7 +10,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.Steps
 - Run from its first byte with no value, each initcode returns its runtime code, byte for byte.
 - With value, it reverts with no output.
 - Either way, it keeps the state and the substate.
-- The deposit of the returned code into the new account is not covered.
+- The deposit of the code is in the deployment modules.
 -/
 
 @[expose] public section
@@ -65,7 +65,7 @@ theorem initcode_returns_code (hfork : .shapella ≤ fork) (hv : message.value =
   unfold INITCODE_GAS at hgas ⊢
   refine Spec.seq (Triple.of_imp fun _ h => known_of_at_empty h) ?_
   iterate 2 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
-  -- No value: the jump to `do_revert` is not taken.
+  -- No value: JUMPI to the revert is not taken.
   refine Triple.seq (Known.of_at fun _ => jumpi_of_eq_zero (by evm_code [INITCODE, INITCODE_NUMBER,
     INITCODE_SIZE]) (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) (by omega) hv) ?_
   iterate 4 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
@@ -95,7 +95,7 @@ theorem initcode_reverts_of_value (hfork : .shapella ≤ fork) (hv : message.val
       (Halted true .empty (gas - 20) state substate) := by
   refine Spec.seq (Triple.of_imp fun _ h => known_of_at_empty h) ?_
   iterate 2 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
-  -- Value: the jump to `do_revert` is taken.
+  -- Value: JUMPI jumps to the revert.
   refine Triple.seq (Known.of_at fun _ => jumpi_taken (by evm_code [INITCODE, INITCODE_NUMBER,
     INITCODE_SIZE]) (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) (by omega) hv
     (by evm_dest [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])) ?_
@@ -149,7 +149,7 @@ theorem initcode_returns_code (hfork : .shapella ≤ fork) (hv : message.value =
   unfold INITCODE_GAS at hgas ⊢
   refine Spec.seq (Triple.of_imp fun _ h => known_of_at_empty h) ?_
   iterate 2 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
-  -- No value: the jump to `do_revert` is not taken.
+  -- No value: JUMPI to the revert is not taken.
   refine Triple.seq (Known.of_at fun _ => jumpi_of_eq_zero (by evm_code [INITCODE, INITCODE_NUMBER,
     INITCODE_SIZE]) (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) (by omega) hv) ?_
   iterate 4 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
@@ -179,7 +179,7 @@ theorem initcode_reverts_of_value (hfork : .shapella ≤ fork) (hv : message.val
       (Halted true .empty (gas - 20) state substate) := by
   refine Spec.seq (Triple.of_imp fun _ h => known_of_at_empty h) ?_
   iterate 2 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
-  -- Value: the jump to `do_revert` is taken.
+  -- Value: JUMPI jumps to the revert.
   refine Triple.seq (Known.of_at fun _ => jumpi_taken (by evm_code [INITCODE, INITCODE_NUMBER,
     INITCODE_SIZE]) (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) (by omega) hv
     (by evm_dest [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])) ?_

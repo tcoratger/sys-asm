@@ -7,7 +7,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.LessGas
 # Steps monotone in gas over frames that know a few ranges of memory
 
 - The rules of EthLib on such frames run over all steps; these run over steps monotone in gas.
-- Each rule has the proof of its twin, with the rule of the opcode over those steps.
+- Each rule reuses the proof of the EthLib rule it mirrors, with the rule of the opcode.
 - CALLDATACOPY gets its rule over those steps here, with its proof that it is monotone in gas.
 -/
 
@@ -250,7 +250,7 @@ theorem calldatacopy_known_zerosG {start offset length : U256} {rest : List U256
 
 open Lean.Parser.Tactic
 
-/-- One step monotone in gas of a frame that knows memory, with the code facts from `ls`. -/
+/-- One step monotone in gas of a frame that knows memory, with the facts of the code. -/
 syntax "evm_stepKG" " [" simpLemma,* "]" : tactic
 
 macro_rules
@@ -285,8 +285,7 @@ macro_rules
       | fail "no rule of a step applies to the opcode at the program counter")
       <;> evm_tidyK))
 
-/-- One step monotone in gas of the block of the check, at `o + k`, with the code facts from `h`.
--/
+/-- One step monotone in gas of the block of the check, with the facts of the code. -/
 syntax "pop_stepG " term:max " [" simpLemma,* "]" : tactic
 
 macro_rules

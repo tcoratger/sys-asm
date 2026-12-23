@@ -30,7 +30,7 @@ variable {fork : Fork}
 
 /-! ## Exact charges of the state gas meter -/
 
-/-- The meter after a charge of `exec` execution gas, then of `stateGas` state gas.
+/-- The meter after a charge of execution gas, then of state gas.
 
 The reservoir pays the state gas first, and the gas left pays the rest, as a spill. -/
 def chargedMeter (meter : StateGasMeter) (exec stateGas : Nat) : StateGasMeter :=
@@ -78,9 +78,8 @@ theorem stateGasUsed_chargedMeter (gas reservoir exec stateGas : Nat) :
 
 /-- **A run of a constructor under the state gas meter is its run under one counter.**
 
-The meter at the start holds `gas` and a reservoir.
-The run ends at the stopped frame of the counter, whose gas left becomes the gas left of the meter.
--/
+The meter at the start holds the gas of the counter and a reservoir.
+The run ends at the stopped frame of the counter, whose gas left becomes that of the meter. -/
 theorem runFrame_ctor (hfork : .shapella ≤ fork) {code : ByteArray} {size : U256}
     (hC : Ctor code size) {message : Message fork} {gas reservoir : Nat}
     {state : TransactionState} {substate : Substate} {Q : Evm fork Nat → Prop}
@@ -108,7 +107,7 @@ From Glamsterdam, a creation that runs a constructor with no value deploys the c
 The meter pays the run of the constructor and the deposit, and nothing else. -/
 theorem processCreateMessage_ctor (hglam : .glamsterdam ≤ fork) {initcode runtime : ByteArray}
     {size : U256} {cost : Nat} (hC : Ctor initcode size)
-    -- With no value and `cost` gas, the constructor returns `runtime` for `cost` gas.
+    -- With no value and its gas, the constructor returns the code for that gas.
     (hspec : ∀ (message : Message fork) (gas : Nat) (state : TransactionState)
       (substate : Substate), message.value = 0 → cost ≤ gas →
       Spec fork (At initcode message 0 [] .empty gas state substate .empty)
@@ -141,7 +140,7 @@ theorem processCreateMessage_ctor (hglam : .glamsterdam ≤ fork) {initcode runt
   have noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) := fun h => h.2 hv
   have noPrecompile : precompileAddress fork message = none := by
     simp only [precompileAddress, hcodeAddress, Option.bind_none]
-  -- The constructor returns `runtime`, under the state gas meter.
+  -- The constructor returns the code, under the state gas meter.
   obtain ⟨z, ⟨hr, herr, hout, hg, hs, hss⟩, hrun⟩ := runFrame_ctor hfork hC hcode
     (hspec message message.gas (startState fork message prepared) substate hv (by omega))
     (runChild := processRunner fork message.gas) (Nat.le_refl _)
@@ -185,10 +184,10 @@ theorem processCreateMessage_ctor (hglam : .glamsterdam ≤ fork) {initcode runt
 
 /-- **A creation whose frame reverts ends with that revert.**
 
-From Paris, a creation from no code address whose frame reverts, with the gas `g`, ends so.
+From Paris, a creation from no code address whose frame reverts ends so.
 That holds for any lawful meter, from any state and substate where the frame starts.
 A creation with value moves it before its frame, as the caller checked the balance.
-The creation then reverts with no output, reads as the state before it, and rolls `g` back. -/
+The creation then reverts with no output, reads as the state before it, and rolls its gas back. -/
 theorem processCreateMessage_of_revert {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     (hfork : .paris ≤ fork) {message : Message fork} {state : TransactionState}
     {substate : Substate} (hcodeAddress : message.codeAddress = none)
@@ -197,7 +196,7 @@ theorem processCreateMessage_of_revert {Meter : Type} [GasMeter Meter] [LawfulGa
       message.shouldTransferValue = true → message.value ≠ 0 →
       ∃ moved, prepared.moveEther fork message.caller message.currentTarget message.value =
         .ok moved)
-    -- From any state and substate, the frame of the creation reverts with no output and `g`.
+    -- From any state and substate, the frame of the creation reverts with no output and that gas.
     {g : Meter}
     (hrevert : ∀ S ss, ∃ stopped, runFrame (step fork) (step_decreases fork) message.gas
         (processRunner fork message.gas)
@@ -259,8 +258,9 @@ theorem processCreateMessage_of_revert {Meter : Type} [GasMeter Meter] [LawfulGa
 
 namespace Validator
 
-/-- The execution gas of a creation from Glamsterdam: 139 for the initcode, then 108 for the hash
-of the 18 words deposited.
+/-- The execution gas of a creation from Glamsterdam: 139 for the initcode, 108 for the hash.
+
+The hash covers the 18 words deposited.
 
 So 247 in all. -/
 def DEPLOY_EXEC_GAS : Nat := INITCODE_GAS + OPCODE_KECCAK256_PER_WORD * wordCount CODE_SIZE
@@ -324,8 +324,8 @@ theorem processCreateMessage_stateGas (hglam : .glamsterdam ≤ fork)
 
 /-- **The validator contract is deployed from Glamsterdam.**
 
-From Glamsterdam, a creation that runs the initcode with no value and enough gas ends with no
-error, and its new account holds exactly the runtime code.
+From Glamsterdam, a creation that runs the initcode with no value and enough gas ends with no error.
+Its new account holds exactly the runtime code.
 The creation uses exactly 836910 state gas. -/
 theorem processCreateMessage_getAccountCode_stateGas (hglam : .glamsterdam ≤ fork)
     {message : Message fork} {state : TransactionState} {substate : Substate}
@@ -434,8 +434,9 @@ end Validator
 
 namespace Builder
 
-/-- The execution gas of a creation from Glamsterdam: 121 for the initcode, then 90 for the hash
-of the 15 words deposited.
+/-- The execution gas of a creation from Glamsterdam: 121 for the initcode, 90 for the hash.
+
+The hash covers the 15 words deposited.
 
 So 211 in all. -/
 def DEPLOY_EXEC_GAS : Nat := INITCODE_GAS + OPCODE_KECCAK256_PER_WORD * wordCount CODE_SIZE
@@ -499,8 +500,8 @@ theorem processCreateMessage_stateGas (hglam : .glamsterdam ≤ fork)
 
 /-- **The builder contract is deployed from Glamsterdam.**
 
-From Glamsterdam, a creation that runs the initcode with no value and enough gas ends with no
-error, and its new account holds exactly the runtime code.
+From Glamsterdam, a creation that runs the initcode with no value and enough gas ends with no error.
+Its new account holds exactly the runtime code.
 The creation uses exactly 729810 state gas. -/
 theorem processCreateMessage_getAccountCode_stateGas (hglam : .glamsterdam ≤ fork)
     {message : Message fork} {state : TransactionState} {substate : Substate}

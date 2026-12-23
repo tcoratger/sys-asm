@@ -104,7 +104,7 @@ theorem queueBounded_insert_of_fit {words : List U256} {read : U256 → U256}
 /-- A validator request that the contract adds keeps the head of the queue before its tail. -/
 theorem queueBounded_addValidator {verdict : ByteArray → Bool} {chainId value : U256}
     {caller : Address} {input data : ByteArray} {read store : U256 → U256}
-    -- The call adds a request: it gives the storage `store`.
+    -- The call adds a request, and gives the storage after it.
     (hadd : addValidator verdict chainId caller value input read = some (store, data))
     -- Before the call, the head is not past the tail.
     (h : QueueBounded read)
@@ -122,7 +122,7 @@ theorem queueBounded_addValidator {verdict : ByteArray → Bool} {chainId value 
 /-- A builder request that the contract adds keeps the head of the queue before its tail. -/
 theorem queueBounded_addBuilder {verdict : ByteArray → Bool} {chainId value : U256}
     {caller : Address} {input data : ByteArray} {read store : U256 → U256}
-    -- The call adds a request: it gives the storage `store`.
+    -- The call adds a request, and gives the storage after it.
     (hadd : addBuilder verdict chainId caller value input read = some (store, data))
     -- Before the call, the head is not past the tail.
     (h : QueueBounded read)

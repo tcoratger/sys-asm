@@ -24,7 +24,7 @@ open EthLib.Execution.Blocks.RequestQueue (setSlot)
 variable {fork : Fork} {code : ByteArray} {message : Message fork}
   {memory : ByteArray} {substate : Substate} {returnData : ByteArray}
 
-/-- From Berlin, SSTORE writes `new` at the slot `key`, over steps monotone in gas.
+/-- From Berlin, SSTORE writes a word at a slot, over steps monotone in gas.
 
 It keeps the words of storage before the transaction. -/
 theorem sstore_writesG (hfork : .berlin ≤ fork) {pc : Nat} {key new : U256} {rest : List U256}
@@ -91,7 +91,7 @@ theorem sstore_thenG (hfork : .berlin ≤ fork) {pc : Nat} {key new : U256} {res
   exact Triple.seq h (Triple.of_gas_logs fun g ss hg hl =>
     next hstatic S' hw horig (by rw [hw.2.2.1]; exact hacc) g ss hg hl)
 
-/-- From Berlin, SLOAD of the slot `key`, followed by a triple from the frame after it. -/
+/-- From Berlin, SLOAD of a slot, followed by a triple from the frame after it. -/
 theorem sload_thenG (hfork : .berlin ≤ fork) {pc : Nat} {key : U256} {rest : List U256}
     {gas : Nat} {S : TransactionState} {Q : Evm fork Nat → Prop}
     (hlt : pc < code.size) (hbyte : code[pc] = 0x54) (hgas : 2100 ≤ gas)

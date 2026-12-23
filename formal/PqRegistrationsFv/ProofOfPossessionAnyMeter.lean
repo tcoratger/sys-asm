@@ -103,8 +103,8 @@ theorem pop_call_any_meter (h : Relocated code o POP_BLOCK POP_FIXED 0 0)
 
 /-- The assumption on the frames that end the messages to the verifier address, under any meter.
 
-The verifier code answers when its verdict is sound, and no code ends with no error and no output.
--/
+- The verifier code answers when its verdict is sound.
+- No code ends with no error and no output. -/
 def VerifierCallee (fork : Fork) {Meter : Type} [GasMeter Meter] (caller : Evm fork Meter)
     (msg : Message fork) (child : Evm fork Meter) : Prop :=
   (∀ verdict, VerifierSound fork verdict → VerifiesAny verdict caller msg child) ∧

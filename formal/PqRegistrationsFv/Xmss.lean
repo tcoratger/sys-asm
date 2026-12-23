@@ -51,8 +51,8 @@ theorem length_toList (b : ByteArray) : b.toList.length = b.size := by
 
 /-- The calldata of the contracts is the ABI encoding of lean-xmss, byte for byte.
 
-Both transcribe the Solidity ABI of `verify`, for a 40-byte key and message and a 2,264-byte
-signature. -/
+Both transcribe the Solidity ABI of verify, for a 40-byte key and message.
+The signature has 2,264 bytes. -/
 theorem toList_verifyCalldata {pk signed sig : ByteArray} (hpk : pk.size = 40)
     (hsigned : signed.size = 40) (hsig : sig.size = 2264) :
     (verifyCalldata pk signed sig).toList =
@@ -95,8 +95,9 @@ theorem size_verifyCalldata {pk signed sig : ByteArray} (hpk : pk.size = 40)
   exact LeanXmssFv.length_abiEncode ((length_toList pk).trans hpk)
     ((length_toList signed).trans hsigned) ((length_toList sig).trans hsig)
 
-/-- With no value, lean-xmss answers the word of the verdict to calldata that decodes, and
-reverts on the rest. -/
+/-- With no value, lean-xmss answers the verdict to calldata that decodes.
+
+It reverts on the rest. -/
 theorem answer_eq {message : Message fork} (hv : message.value = 0) :
     LeanXmssFv.answer message =
       (LeanXmssFv.decode message.calldata).map
@@ -120,8 +121,7 @@ theorem verifier_gas_eq : VERIFIER_GAS = LeanXmssFv.GAS_BOUND := by
 
 /-- **The verifier assumption with enough gas holds of the interpreter.**
 
-The runner of the interpreter meets it, with the verdict of leanXMSS, for each bound on the gas
-of messages. -/
+The runner meets it, with the verdict of leanXMSS, for each bound on the gas of messages. -/
 theorem meets_verifies_xmss (hfork : .shapella ≤ fork) (bound : Nat) :
     Meets (Verifies xmssVerdict) (processRunner fork bound) := by
   have h := LeanXmssFv.meets_answers hfork bound
@@ -174,7 +174,7 @@ variable {fork : Fork} {message : Message fork} {gas : Nat} {state : Transaction
 
 The verifier is the vendored leanXMSS verifier, and no assumption on it is left.
 
-The run of the frame stops as the EIP says, or aborts with an error of the state. -/
+The run of the frame stops as the EIP says, or fails with an error that aborts the execution. -/
 theorem spec_add_xmss
     -- A fork with PUSH0, SHL and SHR.
     (hfork : .shapella ≤ fork)
@@ -217,8 +217,7 @@ theorem spec_add_xmss
   (spec_add hfork hcaller hstatic hacc hcode hpre hdepth hdata hgas hlt).runFrame
     (meets_verifies_xmss hfork bound) start within
 
-/-- **T1 with the leanXMSS verifier, any meter.** A call that ends with no error is one the EIP
-accepts.
+/-- **Under any meter, a call that ends with no error is one the EIP accepts.**
 
 The verifier address holds the vendored verifier or no code; nothing else on the verifier. -/
 theorem add_safe_validator_xmss_meter {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
@@ -236,13 +235,13 @@ theorem add_safe_validator_xmss_meter {Meter : Type} [GasMeter Meter] [LawfulGas
     (hver : VerifierAt state xmssVerdict effective)
     -- No precompile answers in place of the verifier.
     (hpre : NoPrecompileAtVerifier message)
-    -- The message ends with the frame `ended`.
+    -- The message ends with a frame.
     (hrun : processMessage fork message state substate meter held = .ok ended) :
     AddSafe (addV effective message state) message state substate ended.val :=
   add_safe_validator_meter hfork hcode hself hcaller hdata hver (fun _ => verifierSound_xmss hfork)
     hpre hrun
 
-/-- **T1 with the leanXMSS verifier.** A call that ends with no error is one the EIP accepts.
+/-- **With the leanXMSS verifier, a call that ends with no error is one the EIP accepts.**
 
 The verifier address holds the vendored verifier or no code; nothing else on the verifier. -/
 theorem add_safe_validator_xmss {effective : ByteArray → Bool} {meter : Nat}
@@ -260,12 +259,12 @@ theorem add_safe_validator_xmss {effective : ByteArray → Bool} {meter : Nat}
     (hver : VerifierAt state xmssVerdict effective)
     -- No precompile answers in place of the verifier.
     (hpre : NoPrecompileAtVerifier message)
-    -- The message ends with the frame `ended`.
+    -- The message ends with a frame.
     (hrun : processMessage fork message state substate meter held = .ok ended) :
     AddSafe (addV effective message state) message state substate ended.val :=
   add_safe_validator_xmss_meter hfork hcode hself hcaller hdata hver hpre hrun
 
-/-- T1 with the leanXMSS verifier, under the meter that the fork runs. -/
+/-- Safety with the leanXMSS verifier, under the meter that the fork runs. -/
 theorem add_safe_validator_xmss_fork {effective : ByteArray → Bool}
     (hfork : .shapella ≤ fork)
     (hcode : message.code = Validator.CODE) (hself : precompileAddress fork message = none)
@@ -296,7 +295,7 @@ variable {fork : Fork} {message : Message fork} {gas : Nat} {state : Transaction
 
 The verifier is the vendored leanXMSS verifier, and no assumption on it is left.
 
-The run of the frame stops as the EIP says, or aborts with an error of the state. -/
+The run of the frame stops as the EIP says, or fails with an error that aborts the execution. -/
 theorem spec_add_xmss
     -- A fork with PUSH0, SHL and SHR.
     (hfork : .shapella ≤ fork)
@@ -339,8 +338,7 @@ theorem spec_add_xmss
   (spec_add hfork hcaller hstatic hacc hcode hpre hdepth hdata hgas hlt).runFrame
     (meets_verifies_xmss hfork bound) start within
 
-/-- **T1 with the leanXMSS verifier, any meter.** A call that ends with no error is one the EIP
-accepts.
+/-- **Under any meter, a call that ends with no error is one the EIP accepts.**
 
 The verifier address holds the vendored verifier or no code; nothing else on the verifier. -/
 theorem add_safe_builder_xmss_meter {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
@@ -358,13 +356,13 @@ theorem add_safe_builder_xmss_meter {Meter : Type} [GasMeter Meter] [LawfulGasMe
     (hver : VerifierAt state xmssVerdict effective)
     -- No precompile answers in place of the verifier.
     (hpre : NoPrecompileAtVerifier message)
-    -- The message ends with the frame `ended`.
+    -- The message ends with a frame.
     (hrun : processMessage fork message state substate meter held = .ok ended) :
     AddSafe (addB effective message state) message state substate ended.val :=
   add_safe_builder_meter hfork hcode hself hcaller hdata hver (fun _ => verifierSound_xmss hfork)
     hpre hrun
 
-/-- **T1 with the leanXMSS verifier.** A call that ends with no error is one the EIP accepts.
+/-- **With the leanXMSS verifier, a call that ends with no error is one the EIP accepts.**
 
 The verifier address holds the vendored verifier or no code; nothing else on the verifier. -/
 theorem add_safe_builder_xmss {effective : ByteArray → Bool} {meter : Nat}
@@ -382,12 +380,12 @@ theorem add_safe_builder_xmss {effective : ByteArray → Bool} {meter : Nat}
     (hver : VerifierAt state xmssVerdict effective)
     -- No precompile answers in place of the verifier.
     (hpre : NoPrecompileAtVerifier message)
-    -- The message ends with the frame `ended`.
+    -- The message ends with a frame.
     (hrun : processMessage fork message state substate meter held = .ok ended) :
     AddSafe (addB effective message state) message state substate ended.val :=
   add_safe_builder_xmss_meter hfork hcode hself hcaller hdata hver hpre hrun
 
-/-- T1 with the leanXMSS verifier, under the meter that the fork runs. -/
+/-- Safety with the leanXMSS verifier, under the meter that the fork runs. -/
 theorem add_safe_builder_xmss_fork {effective : ByteArray → Bool}
     (hfork : .shapella ≤ fork)
     (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
