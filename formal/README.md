@@ -64,6 +64,21 @@ From Glamsterdam, the results under the state gas meter, or under the meter of t
   - It then resets an empty queue and clears the inhibitor.
 - **Queue bound.** Every call keeps the head of the queue at or before its tail.
   So the hypothesis of the system call theorems holds from an empty storage.
+- **Queue.** The queue of the EIP is first in, first out.
+  These results are about the EIP as `Spec.lean` writes it.
+  The results above show that the code does what the EIP says, one call at a time.
+  - An accepted add puts its request at the end of the queue and keeps every earlier request.
+  - A system call with no input takes up to 1,024 requests from the front, in order.
+    It returns their records, and the queue loses exactly those requests.
+  - When it takes the whole queue, the head and the tail go back to 0.
+  - A system call with input sets the inhibitor, and every add fails while it is set.
+    The next system call with no input clears it.
+  - Over any run of adds and system calls from an empty storage,
+    the bytes that the system calls returned, then the records still queued,
+    are the records of the accepted requests, in the order of their adds.
+  - Each record is the data that the add logged.
+    The builder record is the log itself.
+    The validator record writes the last 2 bytes of the log, the sweep threshold, in reverse order.
 - **Deployment.**
   - The initcode returns the runtime code for 139 (validator) or 121 (builder) gas.
   - With value, it reverts for 20 gas.
@@ -107,6 +122,8 @@ They are `propext`, `Classical.choice` and `Quot.sound` at most.
   With enough gas, a call that fails reverts with no output.
 - **Words.** The EIP computes slots with unbounded integers, and the code with 256-bit words.
   They agree while the queue holds fewer than about `2^254` requests.
+  The queue theorems assume that every slot of the queue is below `2^256`.
+  Over a run, that holds when the run has fewer than about `2^254` events.
 
 ## Check
 
