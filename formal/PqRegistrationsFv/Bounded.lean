@@ -110,6 +110,7 @@ theorem queueBounded_addValidator {verdict : ByteArray → Bool} {chainId value 
     (h : QueueBounded read)
     -- The five slots of the request, after the tail, are below `2^256`.
     (hfit : 4 + ((read 3).toNat + 1) * 5 ≤ 2 ^ 256) :
+    -- After the call, the head is still not past the tail.
     QueueBounded store := by
   unfold addValidator at hadd
   simp only at hadd
@@ -128,6 +129,7 @@ theorem queueBounded_addBuilder {verdict : ByteArray → Bool} {chainId value : 
     (h : QueueBounded read)
     -- The four slots of the request, after the tail, are below `2^256`.
     (hfit : 4 + ((read 3).toNat + 1) * 4 ≤ 2 ^ 256) :
+    -- After the call, the head is still not past the tail.
     QueueBounded store := by
   unfold addBuilder at hadd
   simp only at hadd

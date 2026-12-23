@@ -276,7 +276,9 @@ theorem add_stateGas_safe_builder_from {verdict effective : ByteArray → Bool}
     (hrun : processMessage fork message state substate meter held = .ok ended)
     -- That frame has no error.
     (hok : ended.val.error = none) :
+    -- Left: the state gas that the call adds to the meter.
     ended.val.gas.stateGasUsed - meter.stateGasUsed =
+      -- Right: the EIP-8037 charge of the writes of the request, given the slots before and now.
       insertStateGas fork (originalOf state message.currentTarget)
         (builderWords message.caller (message.calldata.extract 0 48)
           (message.calldata.extract 48 88))
@@ -370,26 +372,40 @@ theorem stateGas_le_safe_builder_from {verdict effective : ByteArray → Bool}
 
 It pays state gas only for a slot whose word is zero now and was zero before the transaction. -/
 theorem stateGas_le_safe_builder {verdict effective : ByteArray → Bool}
+    -- The meter that the message starts with, and the frame that ends it.
     {held : GasMeter.gasHeld (GasMeter.start (Meter := StateGasMeter) message.gas
       message.reservoir) ≤ message.gas}
     {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The fork is Glamsterdam or later, where EIP-8037 state gas applies.
     (hfork : .glamsterdam ≤ fork)
+    -- The message runs the builder runtime code, at an address that is no precompile.
     (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
+    -- The caller is any address but the system address, whose call drains the queue.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The input has fewer than `2^256` bytes, so CALLDATASIZE pushes its exact size.
     (hdata : message.calldata.size < 2 ^ 256)
+    -- The verifier address holds the verifier code, whose verdict the call sees, or no code.
+    -- With no code there, the call sees every signature refused.
     (hver : VerifierAt state verdict effective)
+    -- The verifier code, when it ends with no error, returns its verdict on the input.
     (hV : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
       .ok Verifier.CODE → VerifierSound fork verdict)
+    -- No precompile answers at the verifier address, as in every real block.
     (hpre : NoPrecompileAtVerifier message)
+    -- The message runs from the meter it starts with to the frame that ends it.
     (hrun : processMessage fork message state substate
       (GasMeter.start message.gas message.reservoir) held = .ok ended)
+    -- That frame ends with no error.
     (hok : ended.val.error = none) :
+    -- The state gas used is at most 97,920 per written slot that is fresh.
+    -- A fresh slot is zero before the transaction and zero now.
     ended.val.gas.stateGasUsed ≤ STORAGE_SET_STATE_GAS *
         ((writtenSlots (insertWrites (builderWords message.caller (message.calldata.extract 0 48)
             (message.calldata.extract 48 88))
           (storageOf state message.currentTarget))).filter fun slot =>
             originalOf state message.currentTarget slot = 0 ∧
               storageOf state message.currentTarget slot = 0).card ∧
+      -- So it is at most 5 times 97,920.
       ended.val.gas.stateGasUsed ≤ 5 * STORAGE_SET_STATE_GAS := by
   -- The meter that a message starts with has used no state gas.
   have h := stateGas_le_safe_builder_from hfork hcode hself hcaller hdata hver hV hpre hrun hok
@@ -562,20 +578,37 @@ theorem stateGas_le_builder
 
 /-- Liveness for the meter that the fork runs: one counter before Glamsterdam, state gas from it. -/
 theorem add_live_builder_fork
+    -- The fork is Shapella or later: the code uses PUSH0, which Shapella brings.
     (hfork : .shapella ≤ fork)
+    -- The message runs the builder runtime code, at an address that is no precompile.
     (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
+    -- The caller is any address but the system address, whose call drains the queue.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The call may write storage: a static call always fails.
     (hstatic : message.isStatic = false)
+    -- The contract account exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    -- The verifier address holds the leanXMSS verifier code.
     (hvcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
       .ok Verifier.CODE)
+    -- No precompile answers at the verifier address, as in every real block.
     (hpre : NoPrecompileAtVerifier message)
+    -- The call is at depth at most 1,023, so it can call the verifier one frame deeper.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The input has fewer than `2^256` bytes, so CALLDATASIZE pushes its exact size.
     (hdata : message.calldata.size < 2 ^ 256)
+    -- The gas is at least 143,400 before Glamsterdam and 597,000 from it.
+    -- From Glamsterdam this bound is on the execution gas, whatever the reservoir holds.
+    -- The gas fits in a 256-bit word.
     (hgas : 113400 * storageGasScale fork + 30000 ≤ message.gas) (hlt : message.gas < 2 ^ 256)
+    -- If the call carries value, the transfer of that ether succeeds.
     (hmove : ValueMoves message state) :
+    -- Under the meter of the fork: one gas counter before Glamsterdam, EIP-8037 from it.
     withForkMeter fork fun Meter =>
+      -- The message, started with its gas, runs to a final frame and never aborts.
       ∃ ended, processMessage (Meter := Meter) fork message state substate = .ok ended ∧
+        -- If the EIP accepts, the frame has no error and makes its writes and log.
+        -- Otherwise it reverts with no output, and the state reads as before the call.
         AddLive (addB xmssVerdict message state) message state substate ended.val := by
   unfold withForkMeter
   split
@@ -586,20 +619,36 @@ theorem add_live_builder_fork
 
 /-- Under the meter of the fork, the call ends with no error exactly when the EIP accepts. -/
 theorem ok_iff_accepts_builder_fork
+    -- The fork is Shapella or later: the code uses PUSH0, which Shapella brings.
     (hfork : .shapella ≤ fork)
+    -- The message runs the builder runtime code, at an address that is no precompile.
     (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
+    -- The caller is any address but the system address, whose call drains the queue.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The call may write storage: a static call always fails.
     (hstatic : message.isStatic = false)
+    -- The contract account exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    -- The verifier address holds the leanXMSS verifier code.
     (hvcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
       .ok Verifier.CODE)
+    -- No precompile answers at the verifier address, as in every real block.
     (hpre : NoPrecompileAtVerifier message)
+    -- The call is at depth at most 1,023, so it can call the verifier one frame deeper.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The input has fewer than `2^256` bytes, so CALLDATASIZE pushes its exact size.
     (hdata : message.calldata.size < 2 ^ 256)
+    -- The gas is at least 143,400 before Glamsterdam and 597,000 from it.
+    -- From Glamsterdam this bound is on the execution gas, whatever the reservoir holds.
+    -- The gas fits in a 256-bit word.
     (hgas : 113400 * storageGasScale fork + 30000 ≤ message.gas) (hlt : message.gas < 2 ^ 256)
+    -- If the call carries value, the transfer of that ether succeeds.
     (hmove : ValueMoves message state) :
+    -- Under the meter of the fork: one gas counter before Glamsterdam, EIP-8037 from it.
     withForkMeter fork fun Meter =>
+      -- The message, started with its gas, runs to a final frame and never aborts.
       ∃ ended, processMessage (Meter := Meter) fork message state substate = .ok ended ∧
+        -- The frame has no error exactly when the EIP accepts the call.
         (ended.val.error = none ↔ (addB xmssVerdict message state).isSome) := by
   unfold withForkMeter
   split
