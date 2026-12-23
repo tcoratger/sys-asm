@@ -190,14 +190,14 @@ It passes on all but a 64th of the 111277 left, which covers the 109539 of the c
 def FACTORY_GAS : Nat := 143566
 
 /-- The call data of the factory, the salt then the initcode, has 597 bytes. -/
-private theorem size_calldata : (wordBytes SALT ++ INITCODE).size = 597 := by decide +kernel
+theorem size_calldata : (wordBytes SALT ++ INITCODE).size = 597 := by decide +kernel
 
 /-- Its first 32 bytes are the salt. -/
-private theorem loadWord_calldata : loadWord (wordBytes SALT ++ INITCODE) 0 32 = SALT := by
+theorem loadWord_calldata : loadWord (wordBytes SALT ++ INITCODE) 0 32 = SALT := by
   decide +kernel
 
 /-- The rest is the initcode. -/
-private theorem extract_calldata : (wordBytes SALT ++ INITCODE).extract 32 597 = INITCODE := by
+theorem extract_calldata : (wordBytes SALT ++ INITCODE).extract 32 597 = INITCODE := by
   decide +kernel
 
 /-- **The factory deploys the validator contract at its EIP-8483 address.**
@@ -423,14 +423,14 @@ It passes on all but a 64th of the 97037 left, which covers the 95521 of the cre
 def FACTORY_GAS : Nat := 129298
 
 /-- The call data of the factory, the salt then the initcode, has 527 bytes. -/
-private theorem size_calldata : (wordBytes SALT ++ INITCODE).size = 527 := by decide +kernel
+theorem size_calldata : (wordBytes SALT ++ INITCODE).size = 527 := by decide +kernel
 
 /-- Its first 32 bytes are the salt. -/
-private theorem loadWord_calldata : loadWord (wordBytes SALT ++ INITCODE) 0 32 = SALT := by
+theorem loadWord_calldata : loadWord (wordBytes SALT ++ INITCODE) 0 32 = SALT := by
   decide +kernel
 
 /-- The rest is the initcode. -/
-private theorem extract_calldata : (wordBytes SALT ++ INITCODE).extract 32 527 = INITCODE := by
+theorem extract_calldata : (wordBytes SALT ++ INITCODE).extract 32 527 = INITCODE := by
   decide +kernel
 
 /-- **The factory deploys the builder contract at its EIP-8483 address.**
