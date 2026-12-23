@@ -39,8 +39,8 @@ def KnownAny (code : ByteArray) (message : Message fork) (pc : Nat) (stack : Lis
 
 omit [GasMeter M] in
 /-- A frame that knows ranges of memory under one counter does so under every counter. -/
-theorem KnownAny.of_counter {m : Evm fork M} {g : Nat}
-    (h : Known code message pc stack size facts g state substate returnData (asCounter m g)) :
+theorem KnownAny.of_counter {m : Evm fork M} {gas g : Nat}
+    (h : Known code message pc stack size facts gas state substate returnData (asCounter m g)) :
     KnownAny code message pc stack size facts state substate returnData m := by
   obtain ⟨⟨a1, a2, a3, a4, a5, a6, -, a8, a9, a10, a11, a12, a13⟩, b⟩ := h
   exact fun _ => ⟨⟨a1, a2, a3, a4, a5, a6, rfl, a8, a9, a10, a11, a12, a13⟩, b⟩
@@ -57,6 +57,14 @@ theorem KnownAny.nat {m : Evm fork Nat}
     (h : KnownAny code message pc stack size facts state substate returnData m) :
     Known code message pc stack size facts m.gas state substate returnData m :=
   h m.gas
+
+omit [GasMeter M] in
+/-- A frame of a code under one counter is a frame of it under every counter. -/
+theorem At.counter {m : Evm fork M} {gas g : Nat}
+    (h : At code message pc stack memory gas state substate returnData (asCounter m g)) (g' : Nat) :
+    At code message pc stack memory g' state substate returnData (asCounter m g') := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, -, a8, a9, a10, a11, a12, a13⟩ := h
+  exact ⟨a1, a2, a3, a4, a5, a6, rfl, a8, a9, a10, a11, a12, a13⟩
 
 /-- A running frame of checked code at an opcode position is ready for a meter. -/
 theorem meterReady_of_at {gas : Nat} {low : Evm fork Nat}
@@ -75,6 +83,36 @@ theorem at_startFrame_any (hcode : message.code = code) (state : TransactionStat
       (asCounter (startFrame message state substate meter) g) := by
   subst hcode
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+omit [GasMeter M] in
+/-- A frame of checked code at an opcode, under every counter, has `k` gas or more under large
+counters, and is ready for the meter there. -/
+theorem cofinal_at {k : Nat} {m : Evm fork M}
+    (hat : ∀ g, At code message pc stack memory g state substate returnData (asCounter m g))
+    (supported : SupportedCode code = true) (hpos : pc ∈ opcodePositions code) :
+    Cofinal (fun z => MeterReady z ∧
+      ∃ g, k ≤ g ∧ At code message pc stack memory g state substate returnData z) m :=
+  fun b => ⟨b + k, Nat.le_add_right b k, meterReady_of_at (hat _) supported (.inr hpos), _,
+    Nat.le_add_left k b, hat _⟩
+
+omit [GasMeter M] in
+/-- A frame of checked code at an opcode that knows ranges of memory, under every counter, has
+`k` gas or more under large counters, and is ready for the meter there. -/
+theorem KnownAny.cofinal {k : Nat} {m : Evm fork M}
+    (hk : KnownAny code message pc stack size facts state substate returnData m)
+    (supported : SupportedCode code = true) (hpos : pc ∈ opcodePositions code) :
+    Cofinal (fun z => MeterReady z ∧
+      ∃ g, k ≤ g ∧ Known code message pc stack size facts g state substate returnData z) m :=
+  fun b => ⟨b + k, Nat.le_add_right b k, meterReady_of_at (hk _).1 supported (.inr hpos), _,
+    Nat.le_add_left k b, hk _⟩
+
+/-- A claim for every lawful meter holds for the meter that the fork runs. -/
+theorem withForkMeter_of {fork : Fork}
+    {P : (Meter : Type) → [GasMeter Meter] → [LawfulGasMeter Meter] → Prop}
+    (h : ∀ (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter], P Meter) :
+    withForkMeter fork P := by
+  unfold withForkMeter
+  split <;> exact h _
 
 /-! ## A run through a triple over steps monotone in gas -/
 
