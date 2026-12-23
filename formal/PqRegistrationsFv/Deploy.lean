@@ -12,7 +12,7 @@ import EthLib.Execution.Proofs.State.Tracker
 # The deployment of the two registration contracts
 
 - A creation that runs either initcode with no value and enough gas deploys the runtime code.
-- The forks are Shapella up to Glamsterdam, where the deposit pays 200 gas a byte.
+- The forks are Shapella to before Glamsterdam, where the deposit pays 200 gas a byte.
 - With the salt of EIP-8483, the CREATE2 address of the factory of EIP-7997 is the EIP-8483 address.
 - A call to that factory with the salt and either initcode deploys the runtime code there.
 -/
@@ -74,8 +74,8 @@ theorem keccak256_CODE_ne : keccak256 CODE ≠ EMPTY_CODE_HASH := by
 
 /-- **A creation of the validator contract.**
 
-From Shapella to before Glamsterdam, a creation that runs the initcode with no value and enough gas
-ends with no error.
+From Shapella to before Glamsterdam, a creation runs the initcode with no value.
+With enough gas, it ends with no error.
 The new account then holds the runtime code, and the creation keeps the substate. -/
 theorem processCreateMessage_eq (hfork : .shapella ≤ fork) (hglam : fork < .glamsterdam)
     {message : Message fork} {state : TransactionState} {substate : Substate}
@@ -147,8 +147,8 @@ theorem processCreateMessage_eq (hfork : .shapella ≤ fork) (hglam : fork < .gl
 
 /-- **The validator contract is deployed.**
 
-From Shapella to before Glamsterdam, a creation that runs the initcode with no value and enough gas
-ends with no error, and its new account holds exactly the runtime code. -/
+From Shapella to before Glamsterdam, a creation runs the initcode with no value.
+With enough gas, it ends with no error, and its new account holds exactly the runtime code. -/
 theorem processCreateMessage_getAccountCode (hfork : .shapella ≤ fork)
     (hglam : fork < .glamsterdam) {message : Message fork} {state : TransactionState}
     {substate : Substate}
@@ -166,8 +166,7 @@ theorem processCreateMessage_getAccountCode (hfork : .shapella ≤ fork)
 
 /-- **The validator contract is deployed at its EIP-8483 address.**
 
-A creation as above, at the CREATE2 address of the factory with the salt of EIP-8483, deploys the
-runtime code there. -/
+A creation as above, at the factory's CREATE2 address for the EIP-8483 salt, deploys the code. -/
 theorem processCreateMessage_predeploy (hfork : .shapella ≤ fork)
     (hglam : fork < .glamsterdam) {message : Message fork} {state : TransactionState}
     {substate : Substate}
@@ -202,8 +201,8 @@ theorem extract_calldata : (wordBytes SALT ++ INITCODE).extract 32 597 = INITCOD
 
 /-- **The factory deploys the validator contract at its EIP-8483 address.**
 
-From Shapella to before Glamsterdam, a call to the factory of EIP-7997 with the salt and the
-initcode, no value and enough gas returns the EIP-8483 address.
+From Shapella to before Glamsterdam, a call to the factory of EIP-7997 returns the EIP-8483 address.
+The call carries the salt and the initcode, no value and enough gas.
 The account at that address then holds exactly the runtime code. -/
 theorem runFrame_factory (hfork : .shapella ≤ fork) (hglam : fork < .glamsterdam)
     {message : Message fork} {gas : Nat} {state : TransactionState} {substate : Substate}
@@ -307,8 +306,8 @@ theorem keccak256_CODE_ne : keccak256 CODE ≠ EMPTY_CODE_HASH := by
 
 /-- **A creation of the builder contract.**
 
-From Shapella to before Glamsterdam, a creation that runs the initcode with no value and enough gas
-ends with no error.
+From Shapella to before Glamsterdam, a creation runs the initcode with no value.
+With enough gas, it ends with no error.
 The new account then holds the runtime code, and the creation keeps the substate. -/
 theorem processCreateMessage_eq (hfork : .shapella ≤ fork) (hglam : fork < .glamsterdam)
     {message : Message fork} {state : TransactionState} {substate : Substate}
@@ -380,8 +379,8 @@ theorem processCreateMessage_eq (hfork : .shapella ≤ fork) (hglam : fork < .gl
 
 /-- **The builder contract is deployed.**
 
-From Shapella to before Glamsterdam, a creation that runs the initcode with no value and enough gas
-ends with no error, and its new account holds exactly the runtime code. -/
+From Shapella to before Glamsterdam, a creation runs the initcode with no value.
+With enough gas, it ends with no error, and its new account holds exactly the runtime code. -/
 theorem processCreateMessage_getAccountCode (hfork : .shapella ≤ fork)
     (hglam : fork < .glamsterdam) {message : Message fork} {state : TransactionState}
     {substate : Substate}
@@ -399,8 +398,7 @@ theorem processCreateMessage_getAccountCode (hfork : .shapella ≤ fork)
 
 /-- **The builder contract is deployed at its EIP-8483 address.**
 
-A creation as above, at the CREATE2 address of the factory with the salt of EIP-8483, deploys the
-runtime code there. -/
+A creation as above, at the factory's CREATE2 address for the EIP-8483 salt, deploys the code. -/
 theorem processCreateMessage_predeploy (hfork : .shapella ≤ fork)
     (hglam : fork < .glamsterdam) {message : Message fork} {state : TransactionState}
     {substate : Substate}
@@ -435,8 +433,8 @@ theorem extract_calldata : (wordBytes SALT ++ INITCODE).extract 32 527 = INITCOD
 
 /-- **The factory deploys the builder contract at its EIP-8483 address.**
 
-From Shapella to before Glamsterdam, a call to the factory of EIP-7997 with the salt and the
-initcode, no value and enough gas returns the EIP-8483 address.
+From Shapella to before Glamsterdam, a call to the factory of EIP-7997 returns the EIP-8483 address.
+The call carries the salt and the initcode, no value and enough gas.
 The account at that address then holds exactly the runtime code. -/
 theorem runFrame_factory (hfork : .shapella ≤ fork) (hglam : fork < .glamsterdam)
     {message : Message fork} {gas : Nat} {state : TransactionState} {substate : Substate}

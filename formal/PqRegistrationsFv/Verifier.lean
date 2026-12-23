@@ -7,9 +7,9 @@ public import EthLib.Execution.Proofs.Evm.Logic.Callee
 /-!
 # What the contracts assume of the leanXMSS verifier
 
-- Both contracts call the verifier at `LEANXMSS_VERIFIER_ADDRESS` with `STATICCALL`.
+- Both contracts call the verifier at its EIP-8483 address with STATICCALL.
 - The proofs take, as an assumption on that call, what the verifier answers.
-- The proof of lean-xmss shows that the vendored verifier meets this assumption.
+- The proof of lean-xmss, imported here, shows that the vendored verifier meets it.
 -/
 
 @[expose] public section
@@ -40,7 +40,7 @@ def VerifierCall (message : Message fork) (_ : TransactionState) (_ : Substate) 
     pk.size = 40 ∧ signed.size = 40 ∧ sig.size = 2264 ∧
       message.calldata = verifyCalldata pk signed sig
 
-/-- How the verifier ends such a call, given its answer `verdict` to the calldata.
+/-- How the verifier ends such a call, given its verdict on the calldata.
 
 It returns the word 1 when the verdict holds, and the word 0 otherwise.
 
@@ -50,14 +50,14 @@ def VerifierAnswers (verdict : ByteArray → Bool) (message : Message fork)
   stopped.error = none ∧ stopped.output = wordBytes (if verdict message.calldata then 1 else 0) ∧
     stopped.state = state ∧ stopped.substate = substate ∧ message.gas - VERIFIER_GAS ≤ stopped.gas
 
-/-- The assumption on the calls to the verifier code: each one ends as `verdict` says. -/
+/-- The assumption on the calls to the verifier code: each one ends as its verdict says. -/
 abbrev Verifies (verdict : ByteArray → Bool) :
     Evm fork Nat → Message fork → Evm fork Nat → Prop :=
   RunsAs Verifier.CODE VerifierCall (VerifierAnswers verdict)
 
 /-- The assumption on the calls to the verifier code, up to gas.
 
-Each one ends as `verdict` says, for a message that differs at most in its gas.
+Each one ends as its verdict says, for a message that differs at most in its gas.
 
 The frame that ends it holds at least the gas of the stopped frame, up to the gas of the call. -/
 abbrev VerifiesUpToGas (verdict : ByteArray → Bool) :

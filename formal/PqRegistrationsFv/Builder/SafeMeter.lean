@@ -30,8 +30,8 @@ variable {fork : Fork} {message : Message fork} {state : TransactionState} {subs
 
 /-- The paths of a run with no error, from a frame of the contract under any meter.
 
-The run passes the value, the inhibitor and the size, then reaches GAS before the call with the
-calldata of the check in memory. -/
+The run passes the value, the inhibitor and the size.
+It then reaches GAS before the call, with the calldata of the check in memory. -/
 theorem frame_paths_meter {S : TransactionState} {ss : Substate} {meter : Meter} {bound : Nat}
     {runChild : MessageRunner fork Meter bound} {s : Evm fork Meter}
     {within : GasMeter.gasHeld meter ≤ bound}
@@ -92,8 +92,7 @@ theorem suffix_meter {S : TransactionState} {ss : Substate} {rd : ByteArray} {f 
   · obtain ⟨_, -, hf⟩ := hf 0
     exact hf.elim
 
-/-- A run with no error, from a frame of the contract under any meter, is in a frame that may
-write. -/
+/-- Under any meter, a run with no error from a frame of the contract is in a writable frame. -/
 theorem frame_static_meter {S : TransactionState} {ss : Substate} {meter : Meter} {bound : Nat}
     {runChild : MessageRunner fork Meter bound} {s : Evm fork Meter}
     {within : GasMeter.gasHeld meter ≤ bound}
@@ -110,7 +109,8 @@ theorem frame_static_meter {S : TransactionState} {ss : Substate} {meter : Meter
 
 /-- A run with no error, from a frame of the contract under any meter, does what the EIP says.
 
-The verifier address holds the verifier or no code, and no precompile answers in its place. -/
+The verifier address holds the verifier, assumed to answer its verdict, or no code.
+No precompile answers in its place. -/
 theorem frame_safe_meter {verdict effective : ByteArray → Bool} {S : TransactionState}
     {ss : Substate} {meter : Meter} {bound : Nat} {s : Evm fork Meter}
     {within : GasMeter.gasHeld meter ≤ bound}
@@ -154,12 +154,12 @@ theorem frame_safe_meter {verdict effective : ByteArray → Bool} {S : Transacti
   · refine hlogs.trans ?_
     rw [hl2, hl1, log_builder h2352]
 
-/-! ## T1: safety under any meter -/
+/-! ## Safety under any meter -/
 
-/-- **T1, builder, any meter.** A call that ends with no error is one the EIP accepts.
+/-- **Under any meter, a call that ends with no error is one the EIP accepts.**
 
 Any lawful meter and start meter, any static flag, depth and value.
-The verifier address holds the verifier or no code. -/
+The verifier address holds the verifier, assumed to answer its verdict, or no code. -/
 theorem add_safe_builder_meter {verdict effective : ByteArray → Bool} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
@@ -171,14 +171,14 @@ theorem add_safe_builder_meter {verdict effective : ByteArray → Bool} {meter :
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- CALLDATASIZE pushes the size of the input modulo `2^256`.
     (hdata : message.calldata.size < 2 ^ 256)
-    -- The verifier address holds the verifier, of verdict `verdict`, or no code.
+    -- The verifier address holds the verifier, with its verdict, or no code.
     (hver : VerifierAt state verdict effective)
     -- The verifier code answers its verdict when it ends with no error.
     (hV : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
       .ok Verifier.CODE → VerifierSound fork verdict)
     -- No precompile answers in place of the verifier.
     (hpre : NoPrecompileAtVerifier message)
-    -- The message ends with the frame `ended`.
+    -- The message ends with a frame.
     (hrun : processMessage fork message state substate meter held = .ok ended) :
     AddSafe (addB effective message state) message state substate ended.val := by
   obtain ⟨S, ss, stopped, within, hs, hend, hval⟩ :=
@@ -225,7 +225,7 @@ theorem original_builder_meter {verdict effective : ByteArray → Bool} {meter :
 
 /-- A static call of the builder contract that ends has an error, under any meter.
 
-Nothing on the verifier. -/
+It assumes nothing of the verifier. -/
 theorem static_builder_meter {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (hfork : .shapella ≤ fork)
@@ -270,7 +270,10 @@ theorem noCode_builder_meter {meter : Meter} {held : GasMeter.gasHeld meter ≤ 
 
 /-! ## With one counter of gas -/
 
-/-- **T1, builder.** A call that ends with no error is one the EIP accepts, with its writes. -/
+/-- **A call that ends with no error is one the EIP accepts, with its writes.**
+
+Any start gas, static flag, depth and value.
+The verifier address holds the verifier, assumed to answer its verdict, or no code. -/
 theorem add_safe_builder {verdict effective : ByteArray → Bool} {meter : Nat}
     {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Nat // GasMeter.gasHeld evm.gas ≤ message.gas }}
@@ -286,7 +289,7 @@ theorem add_safe_builder {verdict effective : ByteArray → Bool} {meter : Nat}
     AddSafe (addB effective message state) message state substate ended.val :=
   add_safe_builder_meter hfork hcode hself hcaller hdata hver hV hpre hrun
 
-/-- A static call of the builder contract that ends has an error. Nothing on the verifier. -/
+/-- A static call of the contract that ends has an error, whatever the verifier. -/
 theorem static_builder {meter : Nat} {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Nat // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (hfork : .shapella ≤ fork)
@@ -312,7 +315,7 @@ theorem noCode_builder {meter : Nat} {held : GasMeter.gasHeld meter ≤ message.
 
 /-! ## With the meter of the fork -/
 
-/-- T1 for the meter that the fork runs: one counter before Glamsterdam, state gas from it. -/
+/-- Safety for the meter that the fork runs: one counter before Glamsterdam, state gas from it. -/
 theorem add_safe_builder_fork {verdict effective : ByteArray → Bool}
     (hfork : .shapella ≤ fork)
     (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
@@ -339,8 +342,7 @@ theorem static_builder_fork (hfork : .shapella ≤ fork)
   withForkMeter_of fun _ _ _ _ _ _ hrun =>
     static_builder_meter hfork hcode hself hcaller hstatic hrun
 
-/-- With no code at the verifier, every call that ends has an error, under the meter that the fork
-runs. -/
+/-- With no code at the verifier, every call that ends has an error, under the fork's meter. -/
 theorem noCode_builder_fork (hfork : .shapella ≤ fork)
     (hcode : message.code = Builder.CODE) (hself : precompileAddress fork message = none)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)

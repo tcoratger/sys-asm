@@ -72,8 +72,9 @@ theorem at_startFrame_any (hcode : message.code = code) (state : TransactionStat
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 omit [GasMeter M] in
-/-- A frame of checked code at an opcode, under every counter, has `k` gas or more under large
-counters, and is ready for the meter there. -/
+/-- A frame of checked code at an opcode, under every counter, is ready for the meter.
+
+It has a given amount of gas or more under large counters. -/
 theorem cofinal_at {k : Nat} {m : Evm fork M}
     (hat : ∀ g, At code message pc stack memory g state substate returnData (asCounter m g))
     (supported : SupportedCode code = true) (hpos : pc ∈ opcodePositions code) :
@@ -83,8 +84,9 @@ theorem cofinal_at {k : Nat} {m : Evm fork M}
     Nat.le_add_left k b, hat _⟩
 
 omit [GasMeter M] in
-/-- A frame of checked code at an opcode that knows ranges of memory, under every counter, has
-`k` gas or more under large counters, and is ready for the meter there. -/
+/-- A frame of checked code at an opcode that knows ranges of memory is ready for the meter.
+
+That holds under every counter, and it has a given amount of gas or more under large counters. -/
 theorem KnownAny.cofinal {k : Nat} {m : Evm fork M}
     (hk : KnownAny code message pc stack size facts state substate returnData m)
     (supported : SupportedCode code = true) (hpos : pc ∈ opcodePositions code) :
@@ -232,7 +234,7 @@ theorem staticcall_run_meter {callee : Evm fork M → Message fork → Evm fork 
     exact ⟨after, .inr ⟨caller, msg, child.1, hsend, meets caller msg lt child hc, hresumed⟩,
       w, hrun⟩
 
-/-- The frame `after` of a call from `evm`, whether it sent its message or not.
+/-- The frame after a call, whether it sent its message or not.
 
 It goes on at the next byte, with a flag in place of the operands.
 Memory has grown for both ranges, and may hold the start of an output at the output range. -/

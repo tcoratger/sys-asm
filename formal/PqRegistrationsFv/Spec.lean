@@ -55,8 +55,7 @@ def BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
 
 /-- The most requests that a block takes from either queue, 1,024.
 
-It is `MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK`, and the builder maximum, of
-[EIP-8483][eip-8483].
+It is the maximum per block of both queues in [EIP-8483][eip-8483].
 
 [eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#validators -/
 def MAX_REQUESTS_PER_BLOCK : Nat := 1024
@@ -126,9 +125,9 @@ def popMessage (domain chainId : U256) (blsPubkey xmssPubkey : ByteArray) : Byte
 
 /-! ## The queue -/
 
-/-- The storage after a request of the words `words` is inserted at the tail.
+/-- The storage after a request of words is inserted at the tail.
 
-The request takes `words.length` slots from slot `4 + tail * words.length`.
+The request takes one slot per word, from slot 4 + tail * (number of words).
 
 The words go in order, then the tail grows by one, as in `insert_pq_registration_request`.
 
@@ -143,7 +142,7 @@ def insert (words : List U256) (read : U256 → U256) : U256 → U256 :=
 
 /-- The writes of an insertion into the queue, in order: each is a slot and its new word.
 
-The words go from slot `4 + tail * words.length`, then the tail grows by one in slot 3. -/
+The words go from slot 4 + tail * (number of words), then the tail grows by one in slot 3. -/
 def insertWrites (words : List U256) (read : U256 → U256) : List (U256 × U256) :=
   let start := 4 + read 3 * BitVec.ofNat 256 words.length
   words.zipIdx.map (fun (word, j) => (start + BitVec.ofNat 256 j, word)) ++ [(3, read 3 + 1)]
@@ -154,7 +153,7 @@ Each write pays the state gas of SSTORE, less the state gas that SSTORE refills.
 
 Both depend on the word of the slot before the transaction, its word now, and the new word.
 
-`original` gives the words before the transaction; the word now is that of the writes before.
+The words before the transaction are given; the word now is that of the writes before.
 
 [eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level -/
 def writesStateGas (fork : Fork) (original : U256 → U256) :
@@ -172,7 +171,7 @@ def insertStateGas (fork : Fork) (original : U256 → U256) (words : List U256)
     (read : U256 → U256) : Int :=
   writesStateGas fork original (insertWrites words read) read
 
-/-- The storage after a block takes at most `max` requests from the head.
+/-- The storage after a block takes at most the maximum of requests from the head.
 
 When the queue empties, the head and the tail go back to 0.
 
@@ -184,7 +183,7 @@ def afterDequeue (max : Nat) (read : U256 → U256) : U256 → U256 :=
   if next = (read 3).toNat then setSlot (setSlot read 2 0) 3 0
   else setSlot read 2 (BitVec.ofNat 256 next)
 
-/-- The storage after the system call, with the input `input`.
+/-- The storage after the system call.
 
 An input sets the inhibitor and touches nothing else.
 
@@ -198,11 +197,11 @@ It is `process_pq_registration_requests` of the [system call][eip-8483].
 def afterSystemCall (max : Nat) (input : ByteArray) (read : U256 → U256) : U256 → U256 :=
   if input.size = 0 then setSlot (afterDequeue max read) 0 0 else setSlot read 0 INHIBITOR
 
-/-- What the system call returns, with the input `input`.
+/-- What the system call returns.
 
 An input returns nothing.
 
-No input returns the records of at most `max` requests from the head, in queue order.
+No input returns the records of at most the maximum of requests from the head, in queue order.
 
 It follows the EIP when the head is not past the tail, which every write of the contracts keeps. -/
 def systemCallOutput (max : Nat) (record : (U256 → U256) → U256 → ByteArray) (input : ByteArray)
@@ -235,16 +234,15 @@ def validatorLog (caller : Address) (pubkey pqData sweep : ByteArray) : ByteArra
 
 It is the call of an address other than the system address, whose calls run the system call.
 
-`none` means that the call reverts.
+No result means that the call reverts.
 
-`verdict` is what the verifier answers to its calldata: `true` for the word 1.
+The verdict is what the verifier answers to its calldata: true for the word 1.
 
 A registration has 2,394 bytes: the key, the PQ data, the sweep threshold, the signature.
 
 A consolidation has 128 bytes: the key, 32 zero bytes, the key of the target.
 
-It is `add_pq_registration_request` and `add_pq_consolidation_request` of the
-[pseudocode][eip-8483].
+It is the add functions of the [pseudocode][eip-8483].
 
 [eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#add-pq-registration-request -/
 def addValidator (verdict : ByteArray → Bool) (chainId : U256) (caller : Address) (value : U256)
@@ -315,7 +313,7 @@ def builderLog (caller : Address) (pubkey pqData : ByteArray) : ByteArray :=
 
 It is the call of an address other than the system address, whose calls run the system call.
 
-`none` means that the call reverts.
+No result means that the call reverts.
 
 A request has 2,352 bytes: the key, the 40 bytes of PQ data, the signature.
 

@@ -26,8 +26,7 @@ variable {fork : Fork}
 
 /-! ## The new account of a factory -/
 
-/-- From Glamsterdam, a creation at a deployable address pays the state gas of a new account,
-unless the address holds a balance. -/
+/-- From Glamsterdam, a creation pays the state gas of a new account, unless it holds a balance. -/
 theorem createNewAccountStateGas_of_deployable (hglam : .glamsterdam ≤ fork)
     {state : TransactionState} {address : Address}
     (hdeploy : state.accountDeployable address = true) :
@@ -46,12 +45,12 @@ theorem createNewAccountStateGas_of_deployable (hglam : .glamsterdam ≤ fork)
     by_cases hb : balance = 0 <;>
       simp [EthLib.Execution.State.EMPTY_ACCOUNT, hb]
 
-/-- The meter of a factory call that deploys, from its meter `meter` at the start.
+/-- The meter of a factory call that deploys, from its meter at the start.
 
-- The factory pays `exec` execution gas up to its CREATE2, and `newAccount` state gas there.
+- The factory pays its execution gas up to its CREATE2, and the new account there.
 - The creation gets all but a 64th of the gas left, and the whole reservoir.
-- It pays `deployExec` execution gas and `deployState` state gas, then gives the rest back.
-- The factory then pays `toReturn` execution gas to return the address. -/
+- It pays its execution gas and the state gas of the code, then gives the rest back.
+- The factory then pays the execution gas of its return. -/
 def factoryMeter (meter : StateGasMeter) (exec newAccount deployExec deployState toReturn : Nat) :
     StateGasMeter :=
   let staked := chargedMeter meter exec newAccount
@@ -73,8 +72,7 @@ theorem stateGasUsed_factoryMeter (meter : StateGasMeter)
 
 namespace Validator
 
-/-- The state gas of the new account at the EIP-8483 address: 183600, or none if it holds a
-balance. -/
+/-- The state gas of the new account: 183600, or none if the address holds a balance. -/
 def newAccountGas (state : TransactionState) : Nat :=
   if (state.getAccount VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS).balance = 0 then
     NEW_ACCOUNT_STATE_GAS
@@ -91,11 +89,10 @@ def stakedMeter (meter : StateGasMeter) (state : TransactionState) : StateGasMet
 
 /-- **The factory deploys the validator contract at its EIP-8483 address, from Glamsterdam.**
 
-From Glamsterdam, a call to the factory of EIP-7997 with the salt and the initcode, no value and
-enough gas returns the EIP-8483 address.
+From Glamsterdam, a call to the factory of EIP-7997 returns the EIP-8483 address.
+The call carries the salt and the initcode, no value and enough gas.
 The account at that address then holds exactly the runtime code.
-The meter at the end is exact: it uses the state gas of the new account and 836910 for the code.
--/
+The meter at the end uses exactly the state gas of the new account and 836910 for the code. -/
 theorem runFrame_factory_stateGas (hglam : .glamsterdam ≤ fork)
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {returnData : ByteArray} {meter : StateGasMeter}
@@ -123,7 +120,7 @@ theorem runFrame_factory_stateGas (hglam : .glamsterdam ≤ fork)
     (hdeployState : DEPLOY_STATE_GAS ≤ (stakedMeter meter state).reservoir +
       ((stakedMeter meter state).gasLeft - (stakedMeter meter state).gasLeft / 64 -
         DEPLOY_EXEC_GAS))
-    -- The bound on the gas of messages, and a frame of the factory at its start, with `meter`.
+    -- The bound on the gas of messages, and a frame of the factory at its start.
     {bound : Nat} {evm : Evm fork StateGasMeter}
     (hat : At DeterministicFactory.runtimeCode message 0 [] .empty meter.gasLeft state substate
       returnData (asCounter evm meter.gasLeft))
@@ -220,7 +217,7 @@ theorem runFrame_factory_stateGas_of_meter (hglam : .glamsterdam ≤ fork)
     -- 63 64ths of the gas left pay all the execution gas and the state gas past the reservoir.
     (hdeploy64 : 64 * (FACTORY_EXEC_GAS + DEPLOY_EXEC_GAS +
       (newAccountGas state + DEPLOY_STATE_GAS - meter.reservoir)) ≤ 63 * meter.gasLeft)
-    -- The bound on the gas of messages, and a frame of the factory at its start, with `meter`.
+    -- The bound on the gas of messages, and a frame of the factory at its start.
     {bound : Nat} {evm : Evm fork StateGasMeter}
     (hat : At DeterministicFactory.runtimeCode message 0 [] .empty meter.gasLeft state substate
       returnData (asCounter evm meter.gasLeft))
@@ -249,8 +246,7 @@ end Validator
 
 namespace Builder
 
-/-- The state gas of the new account at the EIP-8483 address: 183600, or none if it holds a
-balance. -/
+/-- The state gas of the new account: 183600, or none if the address holds a balance. -/
 def newAccountGas (state : TransactionState) : Nat :=
   if (state.getAccount BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS).balance = 0 then
     NEW_ACCOUNT_STATE_GAS
@@ -267,11 +263,10 @@ def stakedMeter (meter : StateGasMeter) (state : TransactionState) : StateGasMet
 
 /-- **The factory deploys the builder contract at its EIP-8483 address, from Glamsterdam.**
 
-From Glamsterdam, a call to the factory of EIP-7997 with the salt and the initcode, no value and
-enough gas returns the EIP-8483 address.
+From Glamsterdam, a call to the factory of EIP-7997 returns the EIP-8483 address.
+The call carries the salt and the initcode, no value and enough gas.
 The account at that address then holds exactly the runtime code.
-The meter at the end is exact: it uses the state gas of the new account and 729810 for the code.
--/
+The meter at the end uses exactly the state gas of the new account and 729810 for the code. -/
 theorem runFrame_factory_stateGas (hglam : .glamsterdam ≤ fork)
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {returnData : ByteArray} {meter : StateGasMeter}
@@ -299,7 +294,7 @@ theorem runFrame_factory_stateGas (hglam : .glamsterdam ≤ fork)
     (hdeployState : DEPLOY_STATE_GAS ≤ (stakedMeter meter state).reservoir +
       ((stakedMeter meter state).gasLeft - (stakedMeter meter state).gasLeft / 64 -
         DEPLOY_EXEC_GAS))
-    -- The bound on the gas of messages, and a frame of the factory at its start, with `meter`.
+    -- The bound on the gas of messages, and a frame of the factory at its start.
     {bound : Nat} {evm : Evm fork StateGasMeter}
     (hat : At DeterministicFactory.runtimeCode message 0 [] .empty meter.gasLeft state substate
       returnData (asCounter evm meter.gasLeft))
@@ -396,7 +391,7 @@ theorem runFrame_factory_stateGas_of_meter (hglam : .glamsterdam ≤ fork)
     -- 63 64ths of the gas left pay all the execution gas and the state gas past the reservoir.
     (hdeploy64 : 64 * (FACTORY_EXEC_GAS + DEPLOY_EXEC_GAS +
       (newAccountGas state + DEPLOY_STATE_GAS - meter.reservoir)) ≤ 63 * meter.gasLeft)
-    -- The bound on the gas of messages, and a frame of the factory at its start, with `meter`.
+    -- The bound on the gas of messages, and a frame of the factory at its start.
     {bound : Nat} {evm : Evm fork StateGasMeter}
     (hat : At DeterministicFactory.runtimeCode message 0 [] .empty meter.gasLeft state substate
       returnData (asCounter evm meter.gasLeft))

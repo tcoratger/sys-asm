@@ -32,7 +32,7 @@ variable {fork : Fork} {message : Message fork} {state : TransactionState} {subs
 
 /-! ## The ends of a call -/
 
-/-- What the EIP's add function `add` asks of the frame `ended` that ends a call, any gas.
+/-- What the EIP's add function asks of the frame that ends a call, at any gas.
 
 - With no error: the EIP accepts, and the frame returns nothing, writes the queue and logs.
 - With an error: the state reads as at the start; the consumers of the frame drop its logs. -/

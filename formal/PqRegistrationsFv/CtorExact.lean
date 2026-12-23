@@ -9,8 +9,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.Copy
 
 - Both constructors have the same 18 opcodes, and only the pushed size differs.
 - A run of either initcode stays on those opcodes, whatever the stack, the gas and the value.
-- So a specification of the initcode under one counter is a run over steps that charge only
-  execution gas, which carries exactly to the state gas meter of EIP-8037.
+- So a run of the initcode under one counter charges only execution gas.
+- That run carries exactly to the state gas meter of EIP-8037.
 -/
 
 @[expose] public section
@@ -68,8 +68,9 @@ def ctorFrames (size value : U256) : List (Nat × List U256) :=
     (10, [18, size, size]), (11, [0, 18, size, size]), (12, [size]), (13, [0, size]), (14, []),
     (15, []), (16, [0]), (17, [0, 0])]
 
-/-- A frame of a run of a constructor: its code, its jump destinations, and while it runs, one of
-the program counters and stacks of the table. -/
+/-- A frame of a run of a constructor: its code, its jump destinations, and a row of the table.
+
+While it runs, its program counter and stack are one row of the table. -/
 def CtorAt (code : ByteArray) (size : U256) (evm : Evm fork Nat) : Prop :=
   evm.code = code ∧ evm.validJumpDestinations = validJumpDestinations code ∧
     (evm.running = true → (evm.pc, evm.stack.val) ∈ ctorFrames size evm.message.value)
@@ -259,8 +260,8 @@ theorem meterExactAt_of_ctorAt (hC : Ctor code size) {evm : Evm fork Nat}
 
 /-- **A specification of a constructor runs over steps that charge only execution gas.**
 
-From frames of a run, the run stays on the opcodes of the constructor, which charge only execution
-gas, so the specification holds over those steps. -/
+The run stays on the opcodes of the constructor, which charge only execution gas.
+So the specification holds over those steps. -/
 theorem exact_of_spec_ctor (hfork : .shapella ≤ fork) (hC : Ctor code size)
     {P Q : Evm fork Nat → Prop} (h : Spec fork P Q) (start : ∀ evm, P evm → CtorAt code size evm) :
     Triple (ExactStep fork) P fun z => z.running = false ∧ Q z :=

@@ -189,7 +189,7 @@ macro_rules
         Option.map_none])) <;>
       try with_reducible rfl))
 
-/-- One step of the block of the check, at `o + k`, with the code facts from `h`. -/
+/-- One step of the block of the check, with the facts of the code. -/
 syntax "pop_step " term:max " [" simpLemma,* "]" : tactic
 
 macro_rules
@@ -278,7 +278,7 @@ theorem pop_head (h : Relocated code o POP_BLOCK POP_FIXED 0 0) {m : U256}
 
 /-- The first 2,592 bytes of the calldata of `verify(pk, message, sig)`, as the check writes them.
 
-The message is the word `m` and eight zero bytes; the last four bytes of padding come later. -/
+The message is the hashed word and eight zero bytes; the last four bytes of padding come later. -/
 def callBytes (pk : ByteArray) (m : U256) (sig : ByteArray) : ByteArray :=
   memoryReadBytes (wordBytes (BitVec.ofNat 256 (0xde8f50a1 * 2 ^ 224))) 0 4 ++
     (wordBytes 96#256 ++ (wordBytes 192#256 ++ (wordBytes 288#256 ++ (wordBytes 40#256 ++
@@ -289,7 +289,7 @@ def callBytes (pk : ByteArray) (m : U256) (sig : ByteArray) : ByteArray :=
 abbrev popKey (message : Message fork) : ByteArray :=
   ⟨(bufferRead message.calldata 48 40).toArray⟩
 
-/-- The signature that the check reads: the 2,264 bytes of input from byte `sigAt`. -/
+/-- The signature that the check reads: the 2,264 bytes of input from its offset. -/
 abbrev popSig (message : Message fork) (sigAt : Nat) : ByteArray :=
   ⟨(bufferRead message.calldata sigAt 2264).toArray⟩
 
@@ -532,7 +532,7 @@ theorem pop_call {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U256}
 
 /-! ## The answer -/
 
-/-- The check turns the answer into its error word, zero when the verifier answers one, for 28 gas. -/
+/-- The check turns the answer into its error word, zero when the verifier answers one: 28 gas. -/
 theorem pop_answer (h : Relocated code o POP_BLOCK POP_FIXED 0 0) {w : U256}
     (hfork : .shapella ≤ fork) (hgas : 28 ≤ gas) :
     Hoare fork (Known code message (o + 141) [1] 2624 [(0, wordBytes w)] gas state substate

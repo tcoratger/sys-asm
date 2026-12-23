@@ -89,7 +89,7 @@ theorem runFrame_revert_value (hfork : .shapella ≤ fork) (hcode : message.code
       (at_startFrame hcode S ss) (Nat.le_refl _)
   exact ⟨stopped, hrun, hans.2.1, hans.2.2⟩
 
-/-- **T2, builder.** With enough gas, a call never aborts and ends as the EIP says.
+/-- **With enough gas, a call never aborts and ends as the EIP says.**
 
 It ends with no error exactly when the EIP accepts, with the EIP's writes and log.
 Otherwise it reverts with no output, and the state reads as at the start.

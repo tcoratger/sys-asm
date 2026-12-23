@@ -154,8 +154,9 @@ theorem meets_verifiesAny {verdict : ByteArray → Bool} (hfork : .shapella ≤ 
 
 /-! ## The environment -/
 
-/-- The code at the verifier address: the verifier with its verdict, or no code, which accepts none.
--/
+/-- The code at the verifier address: the verifier with its verdict, or no code.
+
+No code accepts no proof. -/
 def VerifierAt (state : TransactionState) (verdict effective : ByteArray → Bool) : Prop :=
   (state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok Verifier.CODE ∧
       effective = verdict) ∨

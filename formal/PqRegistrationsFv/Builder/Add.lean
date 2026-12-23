@@ -356,11 +356,14 @@ theorem spec_addOn_original {verdict : ByteArray → Bool}
     -- CALLDATASIZE pushes the size of the input as a word.
     (hdata : message.calldata.size < 2 ^ 256)
     -- Enough gas for the slowest path, a request the verifier accepts.
-    -- The five storage writes take 4 * 22,100 + 25,000 = 113,400 units, times the scale:
-    -- each costs at most 22,100, and EthLib's rule for the last write asks 25,000 left.
-    -- The rest is below 30,000: the head with its cold SLOAD 2,157, the size check 21,
-    -- the check 23,567 with the cold call and the verifier, the jump 13,
-    -- and the enqueue without its writes at most 4,000, with its SLOAD, memory and LOG0.
+    -- The five storage writes cost at most 4 * 22,100 + 25,000 = 113,400 times the scale.
+    -- Each write costs at most 22,100, and the last one needs 25,000 left, by EthLib's rule.
+    -- The rest is under 30,000:
+    -- - the head with its cold SLOAD, 2,157;
+    -- - the size check, 21;
+    -- - the check with the cold call and the verifier, 23,567;
+    -- - the jump, 13;
+    -- - the enqueue without its writes, with its SLOAD, memory and LOG0, at most 4,000.
     (hgas : 113400 * storageGasScale fork + 30000 ≤ gas)
     -- GAS pushes the gas left as a word.
     (hlt : gas < 2 ^ 256) :
@@ -504,11 +507,14 @@ theorem spec_addOn {verdict : ByteArray → Bool}
     -- CALLDATASIZE pushes the size of the input as a word.
     (hdata : message.calldata.size < 2 ^ 256)
     -- Enough gas for the slowest path, a request the verifier accepts.
-    -- The five storage writes take 4 * 22,100 + 25,000 = 113,400 units, times the scale:
-    -- each costs at most 22,100, and EthLib's rule for the last write asks 25,000 left.
-    -- The rest is below 30,000: the head with its cold SLOAD 2,157, the size check 21,
-    -- the check 23,567 with the cold call and the verifier, the jump 13,
-    -- and the enqueue without its writes at most 4,000, with its SLOAD, memory and LOG0.
+    -- The five storage writes cost at most 4 * 22,100 + 25,000 = 113,400 times the scale.
+    -- Each write costs at most 22,100, and the last one needs 25,000 left, by EthLib's rule.
+    -- The rest is under 30,000:
+    -- - the head with its cold SLOAD, 2,157;
+    -- - the size check, 21;
+    -- - the check with the cold call and the verifier, 23,567;
+    -- - the jump, 13;
+    -- - the enqueue without its writes, with its SLOAD, memory and LOG0, at most 4,000.
     (hgas : 113400 * storageGasScale fork + 30000 ≤ gas)
     -- GAS pushes the gas left as a word.
     (hlt : gas < 2 ^ 256) :
@@ -554,11 +560,14 @@ theorem spec_add {verdict : ByteArray → Bool}
     -- CALLDATASIZE pushes the size of the input as a word.
     (hdata : message.calldata.size < 2 ^ 256)
     -- Enough gas for the slowest path, a request the verifier accepts.
-    -- The five storage writes take 4 * 22,100 + 25,000 = 113,400 units, times the scale:
-    -- each costs at most 22,100, and EthLib's rule for the last write asks 25,000 left.
-    -- The rest is below 30,000: the head with its cold SLOAD 2,157, the size check 21,
-    -- the check 23,567 with the cold call and the verifier, the jump 13,
-    -- and the enqueue without its writes at most 4,000, with its SLOAD, memory and LOG0.
+    -- The five storage writes cost at most 4 * 22,100 + 25,000 = 113,400 times the scale.
+    -- Each write costs at most 22,100, and the last one needs 25,000 left, by EthLib's rule.
+    -- The rest is under 30,000:
+    -- - the head with its cold SLOAD, 2,157;
+    -- - the size check, 21;
+    -- - the check with the cold call and the verifier, 23,567;
+    -- - the jump, 13;
+    -- - the enqueue without its writes, with its SLOAD, memory and LOG0, at most 4,000.
     (hgas : 113400 * storageGasScale fork + 30000 ≤ gas)
     -- GAS pushes the gas left as a word.
     (hlt : gas < 2 ^ 256) :

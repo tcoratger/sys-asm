@@ -25,7 +25,9 @@ class Code:
     space: str
     name: str
     hex_file: str
-    # What the Lean docstring says the code is.
+    # The code in a few words, for the docstrings of its size and its number.
+    what: str
+    # The first line of the docstring of the code.
     doc: str
     # The geas source of the runtime code, when the proofs read its labels.
     source: str | None
@@ -36,35 +38,40 @@ CODES = [
         "Validator",
         "CODE",
         "bytecode/pq_validator_registrations/main.hex",
-        "The runtime code of the validator contract",
+        "validator runtime code",
+        "The runtime code of the validator contract.",
         "src/pq_validator_registrations/main.eas",
     ),
     Code(
         "Validator",
         "INITCODE",
         "bytecode/pq_validator_registrations/ctor.hex",
-        "The initcode of the validator contract: a constructor, then the runtime code",
+        "validator initcode",
+        "The initcode of the validator contract: a constructor, then the runtime code.",
         None,
     ),
     Code(
         "Builder",
         "CODE",
         "bytecode/pq_builder_registrations/main.hex",
-        "The runtime code of the builder contract",
+        "builder runtime code",
+        "The runtime code of the builder contract.",
         "src/pq_builder_registrations/main.eas",
     ),
     Code(
         "Builder",
         "INITCODE",
         "bytecode/pq_builder_registrations/ctor.hex",
-        "The initcode of the builder contract: a constructor, then the runtime code",
+        "builder initcode",
+        "The initcode of the builder contract: a constructor, then the runtime code.",
         None,
     ),
     Code(
         "Verifier",
         "CODE",
         "bytecode/lean-xmss/leanxmss.hex",
-        "The runtime code of the leanXMSS verifier, vendored from lean-xmss",
+        "verifier runtime code",
+        "The runtime code of the leanXMSS verifier, vendored from lean-xmss.",
         None,
     ),
 ]
@@ -124,15 +131,17 @@ def code_lean() -> str:
         digest = hashlib.sha256(data).hexdigest()
         out += [
             "",
-            f"/-- The size of `{code.space}.{code.name}`: {len(data)} bytes. -/",
+            f"/-- The size of the {code.what}: {len(data)} bytes. -/",
             f"def {code.space}.{code.name}_SIZE : Nat := {len(data)}",
             "",
-            f"/-- `{code.space}.{code.name}` as one number, the first byte highest. -/",
+            f"/-- The {code.what} as one number, the first byte highest. -/",
             f"def {code.space}.{code.name}_NUMBER : Nat :=",
             f"  -- Its SHA-256 is `{digest}`.",
             f"  0x{data.hex()}",
             "",
-            f"/-- {code.doc}, as `{code.hex_file}`. -/",
+            f"/-- {code.doc}",
+            "",
+            f"It is `{code.hex_file}`. -/",
             f"def {code.space}.{code.name} : ByteArray :=",
             f"  NatCode.ofNat {code.space}.{code.name}_NUMBER {code.space}.{code.name}_SIZE",
         ]
