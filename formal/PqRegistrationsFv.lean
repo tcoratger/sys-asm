@@ -37,3 +37,6 @@ public import PqRegistrationsFv.Builder.Live
 public import PqRegistrationsFv.LiveMeter
 public import PqRegistrationsFv.Validator.LiveMeter
 public import PqRegistrationsFv.Builder.LiveMeter
+public import PqRegistrationsFv.SplitSteps
+public import PqRegistrationsFv.Validator.LiveSplit
+public import PqRegistrationsFv.Builder.LiveSplit

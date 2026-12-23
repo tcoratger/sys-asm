@@ -735,3 +735,55 @@ info: 'PqRegistrationsFv.writesStateGas.eq_2' does not depend on any axioms
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms PqRegistrationsFv.writesStateGas.eq_2
+
+/--
+info: 'PqRegistrationsFv.Validator.add_live_validator_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.add_live_validator_split
+
+/--
+info: 'PqRegistrationsFv.Validator.add_live_validator_split_start' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.add_live_validator_split_start
+
+/--
+info: 'PqRegistrationsFv.Validator.ok_iff_accepts_validator_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.ok_iff_accepts_validator_split
+
+/--
+info: 'PqRegistrationsFv.Validator.ok_iff_accepts_validator_split_start' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.ok_iff_accepts_validator_split_start
+
+/--
+info: 'PqRegistrationsFv.Builder.add_live_builder_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.add_live_builder_split
+
+/--
+info: 'PqRegistrationsFv.Builder.add_live_builder_split_start' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.add_live_builder_split_start
+
+/--
+info: 'PqRegistrationsFv.Builder.ok_iff_accepts_builder_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.ok_iff_accepts_builder_split
+
+/--
+info: 'PqRegistrationsFv.Builder.ok_iff_accepts_builder_split_start' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.ok_iff_accepts_builder_split_start
