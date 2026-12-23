@@ -1,6 +1,6 @@
 module
 
-public import PqRegistrationsFv.SplitSteps
+public import PqRegistrationsFv.Builder.EnqueueSplit
 public import PqRegistrationsFv.Builder.LiveMeter
 public import PqRegistrationsFv.Xmss
 
@@ -28,221 +28,11 @@ open PqRegistrationsFv.Input (xor_size)
 variable {fork : Fork} {message : Message fork} {gas : Nat} {state : TransactionState}
   {substate : Substate} {returnData : ByteArray}
 
-local macro "vc" : tactic => `(tactic| ((try simp only [Fin.coe_ofNat_eq_mod, Nat.reduceMod,
-  Nat.reduceAdd]) <;> evm_code [CODE, CODE_NUMBER, CODE_SIZE]))
-local macro "rm" : term => `((by simp [STACK_LIMIT]))
-local macro "vd" : tactic => `(tactic| ((try simp only [CODE, CODE_NUMBER, CODE_SIZE,
-  NatCode.pushData_ofNat, Fin.coe_ofNat_eq_mod, Nat.reduceMod, Nat.reduceAdd, Nat.reduceLT,
-  Nat.reduceSub, Nat.reduceMul, Nat.reducePow, Nat.reduceShiftRight]) <;> decide))
-local macro "fee" : term => `((Nat.sub_add_cancel (by vd)).le)
-local macro "tbl" : term => `((by simp [instruction, stackOnlyStep, HOrElse.hOrElse,
-  OrElse.orElse, Option.orElse]))
-
-/-- The enqueue runs to STOP with no error, on 70,000 execution gas and five slots of state gas. -/
-theorem tailS (hfork : .glamsterdam ≤ fork) (hstatic : message.isStatic = false) :
-    Hoare fork (AtS CODE message 238 [] 2624 5 70000)
-      fun evm => evm.running = false ∧ evm.error = none := by
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (sloadS (by vc) (by vc) fee) ?_
-  refine Triple.exists_pre fun w => ?_
-  refine Triple.seq (dupS (byte := 0x80) (n := 0) (by vc) (by vc) rfl rfl rm fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (binaryS (byte := 0x02) (f := mul) (cost := OPCODE_MUL) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) tbl fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (binaryS (byte := 0x01) (f := add) (cost := OPCODE_ADD) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) tbl fee) ?_
-  refine Triple.seq (callerS (by vc) (by vc) rm fee) ?_
-  refine Triple.seq (dupS (byte := 0x81) (n := 1) (by vc) (by vc) rfl rfl rm fee) ?_
-  refine Triple.seq (sstoreS hfork (by vc) (by vc) hstatic fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (binaryS (byte := 0x01) (f := add) (cost := OPCODE_ADD) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) tbl fee) ?_
-  refine Triple.seq (pushS (byte := 0x5f) (n := 0) (by vc) (by vc)
-    (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) rm fee) ?_
-  refine Triple.seq (calldataloadS (by vc) (by vc) fee) ?_
-  refine Triple.seq (dupS (byte := 0x81) (n := 1) (by vc) (by vc) rfl rfl rm fee) ?_
-  refine Triple.seq (sstoreS hfork (by vc) (by vc) hstatic fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (binaryS (byte := 0x01) (f := add) (cost := OPCODE_ADD) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) tbl fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (calldataloadS (by vc) (by vc) fee) ?_
-  refine Triple.seq (dupS (byte := 0x81) (n := 1) (by vc) (by vc) rfl rfl rm fee) ?_
-  refine Triple.seq (sstoreS hfork (by vc) (by vc) hstatic fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (binaryS (byte := 0x01) (f := add) (cost := OPCODE_ADD) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) tbl fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (calldataloadS (by vc) (by vc) fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (binaryS (byte := 0x1c) (f := bitwiseShr) (cost := OPCODE_SHR) (by vc) (by vc)
-    (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) tbl fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (binaryS (byte := 0x1b) (f := bitwiseShl) (cost := OPCODE_SHL) (by vc) (by vc)
-    (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) tbl fee) ?_
-  refine Triple.seq (swapS (byte := 0x90) (n := 0) (by vc) (by vc) rfl rfl fee) ?_
-  refine Triple.seq (sstoreS hfork (by vc) (by vc) hstatic fee) ?_
-  refine Triple.seq (callerS (by vc) (by vc) rm fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (binaryS (byte := 0x1b) (f := bitwiseShl) (cost := OPCODE_SHL) (by vc) (by vc)
-    (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) tbl fee) ?_
-  refine Triple.seq (pushS (byte := 0x5f) (n := 0) (by vc) (by vc)
-    (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) rm fee) ?_
-  refine Triple.seq (mstoreS (by vc) (by vc) (by vd) (Nat.sub_add_cancel (by vd)).le) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (pushS (byte := 0x5f) (n := 0) (by vc) (by vc)
-    (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) rm fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (calldatacopyS (by vc) (by vc) (by vd) (Nat.sub_add_cancel (by vd)).le) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (pushS (byte := 0x5f) (n := 0) (by vc) (by vc)
-    (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) rm fee) ?_
-  refine Triple.seq (log0S (by vc) (by vc) hstatic (by vd) (Nat.sub_add_cancel (by vd)).le) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (binaryS (byte := 0x01) (f := add) (cost := OPCODE_ADD) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) tbl fee) ?_
-  refine Triple.seq (pushS (byte := 0x60) (n := 1) (by vc) (by vc)
-    (ofByte_of_decode rfl (Fork.frontier_le _)) rm fee) ?_
-  refine Triple.seq (sstoreS hfork (by vc) (by vc) hstatic fee) ?_
-  exact stopS (by vc) (by vc)
-
-/-! ## Up to the enqueue, under one counter -/
-
-/-- A running frame at the enqueue, at most 25,801 gas below `gas`, with reads only since `state`.
-
-Its memory holds the 2,624 bytes of the check. -/
-def AtEnqueue (message : Message fork) (state : TransactionState) (gas : Nat)
-    (evm : Evm fork Nat) : Prop :=
-  ∃ g S ss rd, At CODE message 238 [] evm.memory g S ss rd evm ∧
-    evm.memory.size = 2624 ∧ gas ≤ g + 25801 ∧ state.ReadsMore S
-
-/-- A frame that reverts as the add function rejects, or a frame at the enqueue. -/
-def RevertOrEnqueue (verdict : ByteArray → Bool) (message : Message fork)
-    (state : TransactionState) (gas : Nat) (evm : Evm fork Nat) : Prop :=
-  (evm.running = false ∧ Answer state none evm ∧ addB verdict message state = none) ∨
-    AtEnqueue message state gas evm
-
-/-- A revert on a call that the add function rejects. -/
-theorem revertOn {verdict : ByteArray → Bool} {P : Evm fork Nat → Prop}
-    (hadd : addB verdict message state = none) (h : Spec fork P (Answer state none)) :
-    HoareOn fork (VerifiesUpToGas verdict) VerifierMessage P
-      (RevertOrEnqueue verdict message state gas) :=
-  HoareOn.consequence (SpecOn.of_spec h) (fun _ h => h) fun _ h => .inl ⟨h.1, h.2, hadd⟩
-
-/-- A check that passes reaches the enqueue. -/
-theorem check_passesH {S : TransactionState} {ss : Substate} {g : Nat} {memory : ByteArray}
-    {err : U256} (herr : err = 0) (hgas : 100 ≤ g) :
-    Hoare fork (At CODE message 234 [err] memory g S ss returnData)
-      (At CODE message 238 [] memory (g - 13) S ss returnData) := by
-  iterate 2 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
-  exact Triple.of_imp fun _ h => h
-
-/-- A call from another address reverts as the add function rejects, or reaches the enqueue.
-
-It reaches the enqueue with at most 25,801 gas spent, with only reads of the state. -/
-theorem reach_enqueue {verdict : ByteArray → Bool}
-    (hfork : .shapella ≤ fork) (hcaller : message.caller ≠ SYSTEM_ADDRESS)
-    (hcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
-      .ok Verifier.CODE)
-    (hpre : ∀ address, message.txEnv.precompiles LEANXMSS_VERIFIER_ADDRESS = some address →
-      Precompiles.isPrecompile fork address.toU256.toNat = false)
-    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT) (hdata : message.calldata.size < 2 ^ 256)
-    (hgas : 26100 ≤ gas) (hlt : gas < 2 ^ 256) :
-    HoareOn fork (VerifiesUpToGas verdict) VerifierMessage
-      (At CODE message 0 [] .empty gas state substate returnData)
-      (RevertOrEnqueue verdict message state gas) := by
-  by_cases hv : message.value = 0
-  case neg =>
-    exact revertOn (by simp only [addB, addBuilder, hv, false_and, ↓reduceIte])
-      (revert_value hcaller hv hfork (by omega))
-  by_cases hinh : storageOf state message.currentTarget 0 = INHIBITOR
-  · exact revertOn (by simp only [addB, addBuilder, hinh, ne_eq, not_true_eq_false, false_and,
-      and_false, ↓reduceIte]) (revert_inhibitor hcaller hv hinh hfork (by omega))
-  -- The head: the caller, the value and the inhibitor.
-  refine HoareOn.seq (HoareOn.of_hoare (head hcaller hv hinh hfork (by omega))) ?_
-  refine HoareOn.of_exists
-    (R := fun (x : { p : Nat × Substate //
-        p.1 ≤ gas ∧ gas ≤ p.1 + 2200 ∧ p.2.logs = substate.logs }) evm =>
-      At CODE message 72 [] .empty x.1.1
-        (state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) x.1.2 returnData evm)
-    (fun _ ⟨g, ss, hg, hg', hl, h⟩ => ⟨⟨(g, ss), hg, hg', hl⟩, h⟩) fun x => ?_
-  obtain ⟨hg, hg', -⟩ := x.2
-  generalize x.1.1 = g at hg hg' ⊢
-  generalize x.1.2 = ss
-  have hreads : TransactionState.ReadsAs
-      (state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) state :=
-    (TransactionState.ReadsAs.refl _).recordStorageRead _ _
-  have hmore := TransactionState.ReadsMore.recordStorageRead state message.currentTarget
-    (U256.toBeBytes 0)
-  -- An input of another size reverts.
-  by_cases h2352 : message.calldata.size = 2352
-  case neg =>
-    exact revertOn (by simp only [addB, addBuilder, h2352, false_and, and_false, ↓reduceIte])
-      (revert_size hreads hfork hdata h2352 (by omega))
-  -- The check of the proof of possession.
-  refine HoareOn.seq (HoareOn.of_hoare (to_check h2352 (by omega))) ?_
-  refine HoareOn.seq (HoareOn.consequence (pop_checkOn (o := 81) (sigAt := 88)
-    (verdict := verdict) (gas := g - 21) (substate := ss) (returnData := returnData)
-    (state := state.recordStorageRead message.currentTarget (U256.toBeBytes 0))
-    relocated_builder
-    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE, BUILDER_POP_DOMAIN])
-    (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by decide) hfork hcode hpre hdepth
-    (by unfold POP_GAS; omega) (by omega)) (fun _ h => known_of_at_empty h) fun _ h => h) ?_
-  -- From each gas and substate after the check.
-  refine HoareOn.of_exists
-    (R := fun (y : { p : Nat × Substate //
-        g - 21 ≤ p.1 + POP_COST ∧ p.2.logs = ss.logs }) evm =>
-      Known CODE message (81 + 153)
-        [bitwiseOr (bitwiseXor 1#256 (popWord verdict BUILDER_POP_DOMAIN message 88)) 0#256]
-        2624 [(0, wordBytes (popWord verdict BUILDER_POP_DOMAIN message 88))] y.1.1
-        (((state.recordStorageRead message.currentTarget (U256.toBeBytes 0)).recordAccountRead
-          LEANXMSS_VERIFIER_ADDRESS).recordAccountRead message.currentTarget) y.1.2
-        (wordBytes (popWord verdict BUILDER_POP_DOMAIN message 88)) evm)
-    (fun _ ⟨g', ss', hg, hl, h⟩ => ⟨⟨(g', ss'), hg, hl⟩, h⟩) fun y => ?_
-  obtain ⟨hg2, -⟩ := y.2
-  generalize y.1.1 = g2 at hg2 ⊢
-  generalize y.1.2 = ss2
-  unfold POP_COST CALL_COST VERIFIER_GAS at hg2
-  have hcall := pop_calldata_builder (domain := BUILDER_POP_DOMAIN) h2352
-  by_cases hver : verdict (verifyCalldata (popKey message)
-      (wordBytes (popHash BUILDER_POP_DOMAIN message) ++ zeros 8) (popSig message 88)) = true
-  · -- The verifier accepts: the frame reaches the enqueue.
-    have herr := err_eq_zero.mpr hver
-    refine HoareOn.of_hoare fun evm hk => ?_
-    obtain ⟨after, reach, hat⟩ := check_passesH (memory := evm.memory) herr (by omega) evm hk.1
-    refine ⟨after, reach, .inr ⟨_, _, _, _, by rw [hat.2.2.2.2.2.1]; exact hat,
-      by rw [hat.2.2.2.2.2.1]; exact hk.2.1, by omega,
-      (hmore.trans (TransactionState.ReadsMore.recordAccountRead _ _)).trans
-        (TransactionState.ReadsMore.recordAccountRead _ _)⟩⟩
-  · -- The verifier rejects: the call reverts.
-    have herr : bitwiseOr (bitwiseXor 1#256 (popWord verdict BUILDER_POP_DOMAIN message 88))
-        0#256 ≠ 0 := fun h => hver (err_eq_zero.mp h)
-    rw [hcall] at hver
-    refine revertOn ?_ fun evm hk => revert_check (memory := evm.memory)
-      ((hreads.recordAccountRead _).recordAccountRead _) hfork herr (by omega) evm hk.1
-    simp only [addB, addBuilder, hver, Bool.false_eq_true, and_false, ↓reduceIte]
-
 /-! ## The frame under the state gas meter -/
 
 /-- **From Glamsterdam, the frame of a call runs to its end as the add function says.**
 
-It holds from any state gas meter with no spill, its execution gas and reservoir apart. -/
+It holds from any state gas meter, its execution gas and reservoir less its spill apart. -/
 theorem frame_split {meter : StateGasMeter} {held : GasMeter.gasHeld meter ≤ message.gas}
     (hfork : .glamsterdam ≤ fork) (hcode : message.code = CODE)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
@@ -251,8 +41,9 @@ theorem frame_split {meter : StateGasMeter} {held : GasMeter.gasHeld meter ≤ m
       .ok Verifier.CODE)
     (hpre : NoPrecompileAtVerifier message) (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hdata : message.calldata.size < 2 ^ 256) (hlt : message.gas < 2 ^ 256)
-    (hspill : meter.spill = 0) (hexec : EXEC_GAS_BUILDER ≤ meter.gasLeft)
-    (hstate : EXEC_GAS_BUILDER + 5 * STORAGE_SET_STATE_GAS ≤ meter.gasLeft + meter.reservoir) :
+    (hexec : EXEC_GAS_BUILDER ≤ meter.gasLeft)
+    (hstate : EXEC_GAS_BUILDER + 5 * STORAGE_SET_STATE_GAS ≤
+      meter.gasLeft + (meter.reservoir - meter.spill)) :
     ∃ stopped : Evm fork StateGasMeter,
       runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
         (startFrame message state substate meter) held = .ok stopped ∧
@@ -282,11 +73,11 @@ theorem frame_split {meter : StateGasMeter} {held : GasMeter.gasHeld meter ≤ m
     (by show LedgerCode message.code = true; rw [hcode]; exact ledgerCode_CODE) held
   have hrun := runFrame_eq_of_reaches (runChild := processRunner fork message.gas)
     StepBy.gasHeld_le StepBy.runFrame_eq reach held
-  rcases hq with ⟨hstop, ⟨hreads, herr, hout⟩, hadd⟩ | ⟨g, S, ss, rd, hat, hmem, hg, hmore⟩
+  rcases hq with ⟨hstop, ⟨hreads, herr, hout⟩, hadd⟩ | ⟨g, S, ss, rd, hat, hmem, hg, hmore, -, -⟩
   · -- A revert: the frame stops as the frame under one counter.
     obtain ⟨m, -, rfl⟩ := covers.followsMeter_of_stopped hstop
     refine ⟨_, hrun.trans (runFrame_of_running_eq_false hstop), ?_⟩
-    rw [hadd]
+    rw [show addB xmssVerdict message state = none from hadd]
     exact ⟨hreads, herr, hout⟩
   -- The enqueue: the frame at its first PUSH1 holds the budget of the straight code.
   obtain ⟨m, hle, rfl⟩ := covers.followsMeter (op := .push 1)
@@ -294,8 +85,8 @@ theorem frame_split {meter : StateGasMeter} {held : GasMeter.gasHeld meter ≤ m
       NatCode.byteAtOrZero_ofNat]; decide) rfl
   have hgas : low.gas = g := hat.2.2.2.2.2.2.1
   have hS : low.state = S := hat.2.2.2.2.2.2.2.2.2.2.1
-  have hres : meter.reservoir ≤ m.reservoir := by
-    refine reservoir_le_of_ledger (n := state.freshSlots.card) ?_ hkept hspill
+  have hres : meter.reservoir - meter.spill ≤ m.reservoir := by
+    refine reservoir_le_of_ledger (n := state.freshSlots.card) ?_ hkept
     have h := hledger hat.2.2.2.2.2.2.2.2.1
     unfold slotLedger at h
     simp only [withStateGas, hS, freshSlots_of_readsMore hmore] at h
@@ -328,7 +119,8 @@ theorem frame_split {meter : StateGasMeter} {held : GasMeter.gasHeld meter ≤ m
 
 - The execution gas left covers `EXEC_GAS_BUILDER`, the add path without its state gas.
 - With the reservoir, it also covers the state gas of five new slots, by EIP-8037.
-- The meter is any with no spill, as after the state gas charges of EIP-7702 authorizations.
+- The meter is any, as after the state gas charges of EIP-7702 authorizations.
+- The state gas already spilled into the gas left does not count in the reservoir.
 - The call ends with no error exactly when the EIP accepts, with the EIP's writes and log.
 - Otherwise it reverts with no output, and the state reads as at the start. -/
 theorem add_live_builder_split {meter : StateGasMeter}
@@ -351,12 +143,11 @@ theorem add_live_builder_split {meter : StateGasMeter}
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- CALLDATASIZE pushes the size of the input as a word.
     (hdata : message.calldata.size < 2 ^ 256)
-    -- No state gas has spilled into the gas left of the meter yet.
-    (hspill : meter.spill = 0)
     -- The execution gas left covers the add path without its state gas.
     (hexec : EXEC_GAS_BUILDER ≤ meter.gasLeft)
-    -- With the reservoir, it also covers five new slots of state gas.
-    (hstate : EXEC_GAS_BUILDER + 5 * STORAGE_SET_STATE_GAS ≤ meter.gasLeft + meter.reservoir)
+    -- With the reservoir less the spill, it also covers five new slots of state gas.
+    (hstate : EXEC_GAS_BUILDER + 5 * STORAGE_SET_STATE_GAS ≤
+      meter.gasLeft + (meter.reservoir - meter.spill))
     -- GAS pushes the gas left as a word.
     (hlt : message.gas < 2 ^ 256)
     -- A message with value moves it, as the caller checked the balance.
@@ -365,7 +156,7 @@ theorem add_live_builder_split {meter : StateGasMeter}
     ∃ ended, processMessage fork message state substate meter held = .ok ended ∧
       AddLive (addB xmssVerdict message state) message state substate ended.val :=
   addLive_of_frame_meter (Nat.le_trans (by decide) hfork) hself hmove
-    (fun _ => frame_split hfork hcode hcaller hstatic hacc hvcode hpre hdepth hdata hlt hspill
+    (fun _ => frame_split hfork hcode hcaller hstatic hacc hvcode hpre hdepth hdata hlt
       hexec hstate)
     fun hv => ⟨by simp only [addB, addBuilder, hv, false_and, ↓reduceIte],
       runFrame_revert_value_meter (Nat.le_trans (by decide) hfork) hcode hcaller hv
@@ -409,7 +200,7 @@ theorem add_live_builder_split_start
       AddLive (addB xmssVerdict message state) message state substate ended.val :=
   -- The meter that a message starts with holds its gas and its reservoir, with no spill.
   add_live_builder_split (meter := GasMeter.start message.gas message.reservoir) hfork hcode
-    hself hcaller hstatic hacc hvcode hpre hdepth hdata rfl hexec hstate hlt hmove
+    hself hcaller hstatic hacc hvcode hpre hdepth hdata hexec hstate hlt hmove
 
 /-- From Glamsterdam, on enough execution gas and reservoir apart, a call ends with no error
 exactly when the EIP accepts. -/
@@ -425,13 +216,14 @@ theorem ok_iff_accepts_builder_split {meter : StateGasMeter}
     (hpre : NoPrecompileAtVerifier message)
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     (hdata : message.calldata.size < 2 ^ 256)
-    (hspill : meter.spill = 0) (hexec : EXEC_GAS_BUILDER ≤ meter.gasLeft)
-    (hstate : EXEC_GAS_BUILDER + 5 * STORAGE_SET_STATE_GAS ≤ meter.gasLeft + meter.reservoir)
+    (hexec : EXEC_GAS_BUILDER ≤ meter.gasLeft)
+    (hstate : EXEC_GAS_BUILDER + 5 * STORAGE_SET_STATE_GAS ≤
+      meter.gasLeft + (meter.reservoir - meter.spill))
     (hlt : message.gas < 2 ^ 256) (hmove : ValueMoves message state) :
     ∃ ended, processMessage fork message state substate meter held = .ok ended ∧
       (ended.val.error = none ↔ (addB xmssVerdict message state).isSome) := by
   obtain ⟨ended, hrun, hlive⟩ := add_live_builder_split hfork hcode hself hcaller hstatic hacc
-    hvcode hpre hdepth hdata hspill hexec hstate hlt hmove
+    hvcode hpre hdepth hdata hexec hstate hlt hmove
   exact ⟨ended, hrun, hlive.ok_iff⟩
 
 /-- From Glamsterdam, on enough gas and reservoir apart, a message ends with no error exactly
@@ -453,6 +245,6 @@ theorem ok_iff_accepts_builder_split_start
     ∃ ended, processMessage (Meter := StateGasMeter) fork message state substate = .ok ended ∧
       (ended.val.error = none ↔ (addB xmssVerdict message state).isSome) :=
   ok_iff_accepts_builder_split (meter := GasMeter.start message.gas message.reservoir) hfork
-    hcode hself hcaller hstatic hacc hvcode hpre hdepth hdata rfl hexec hstate hlt hmove
+    hcode hself hcaller hstatic hacc hvcode hpre hdepth hdata hexec hstate hlt hmove
 
 end PqRegistrationsFv.Builder

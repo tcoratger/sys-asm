@@ -4289,21 +4289,19 @@ info: @PqRegistrationsFv.Validator.add_live_validator_split : ∀ {fork : EthLib
                 PqRegistrationsFv.NoPrecompileAtVerifier message →
                   message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
                     message.calldata.size < 2 ^ 256 →
-                      meter.spill = 0 →
-                        PqRegistrationsFv.EXEC_GAS_VALIDATOR ≤ meter.gasLeft →
-                          PqRegistrationsFv.EXEC_GAS_VALIDATOR +
-                                6 * EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS ≤
-                              meter.gasLeft + meter.reservoir →
-                            message.gas < 2 ^ 256 →
-                              PqRegistrationsFv.ValueMoves message state →
-                                ∃ (ended :
-                                  { evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter //
-                                    EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }),
-                                  EthLib.Execution.Evm.processMessage fork message state substate meter held =
-                                      Except.ok ended ∧
-                                    PqRegistrationsFv.AddLive
-                                      (PqRegistrationsFv.addV PqRegistrationsFv.xmssVerdict message state) message state
-                                      substate ↑ended
+                      PqRegistrationsFv.EXEC_GAS_VALIDATOR ≤ meter.gasLeft →
+                        PqRegistrationsFv.EXEC_GAS_VALIDATOR + 6 * EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS ≤
+                            meter.gasLeft + (meter.reservoir - meter.spill) →
+                          message.gas < 2 ^ 256 →
+                            PqRegistrationsFv.ValueMoves message state →
+                              ∃ (ended :
+                                { evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter //
+                                  EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }),
+                                EthLib.Execution.Evm.processMessage fork message state substate meter held =
+                                    Except.ok ended ∧
+                                  PqRegistrationsFv.AddLive
+                                    (PqRegistrationsFv.addV PqRegistrationsFv.xmssVerdict message state) message state
+                                    substate ↑ended
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.Validator.add_live_validator_split
@@ -4359,21 +4357,18 @@ info: @PqRegistrationsFv.Validator.ok_iff_accepts_validator_split : ∀ {fork : 
                 PqRegistrationsFv.NoPrecompileAtVerifier message →
                   message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
                     message.calldata.size < 2 ^ 256 →
-                      meter.spill = 0 →
-                        PqRegistrationsFv.EXEC_GAS_VALIDATOR ≤ meter.gasLeft →
-                          PqRegistrationsFv.EXEC_GAS_VALIDATOR +
-                                6 * EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS ≤
-                              meter.gasLeft + meter.reservoir →
-                            message.gas < 2 ^ 256 →
-                              PqRegistrationsFv.ValueMoves message state →
-                                ∃ (ended :
-                                  { evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter //
-                                    EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }),
-                                  EthLib.Execution.Evm.processMessage fork message state substate meter held =
-                                      Except.ok ended ∧
-                                    ((↑ended).error = none ↔
-                                      (PqRegistrationsFv.addV PqRegistrationsFv.xmssVerdict message state).isSome =
-                                        true)
+                      PqRegistrationsFv.EXEC_GAS_VALIDATOR ≤ meter.gasLeft →
+                        PqRegistrationsFv.EXEC_GAS_VALIDATOR + 6 * EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS ≤
+                            meter.gasLeft + (meter.reservoir - meter.spill) →
+                          message.gas < 2 ^ 256 →
+                            PqRegistrationsFv.ValueMoves message state →
+                              ∃ (ended :
+                                { evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter //
+                                  EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }),
+                                EthLib.Execution.Evm.processMessage fork message state substate meter held =
+                                    Except.ok ended ∧
+                                  ((↑ended).error = none ↔
+                                    (PqRegistrationsFv.addV PqRegistrationsFv.xmssVerdict message state).isSome = true)
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.Validator.ok_iff_accepts_validator_split
@@ -4428,20 +4423,19 @@ info: @PqRegistrationsFv.Builder.add_live_builder_split : ∀ {fork : EthLib.Bas
                 PqRegistrationsFv.NoPrecompileAtVerifier message →
                   message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
                     message.calldata.size < 2 ^ 256 →
-                      meter.spill = 0 →
-                        PqRegistrationsFv.EXEC_GAS_BUILDER ≤ meter.gasLeft →
-                          PqRegistrationsFv.EXEC_GAS_BUILDER + 5 * EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS ≤
-                              meter.gasLeft + meter.reservoir →
-                            message.gas < 2 ^ 256 →
-                              PqRegistrationsFv.ValueMoves message state →
-                                ∃ (ended :
-                                  { evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter //
-                                    EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }),
-                                  EthLib.Execution.Evm.processMessage fork message state substate meter held =
-                                      Except.ok ended ∧
-                                    PqRegistrationsFv.AddLive
-                                      (PqRegistrationsFv.addB PqRegistrationsFv.xmssVerdict message state) message state
-                                      substate ↑ended
+                      PqRegistrationsFv.EXEC_GAS_BUILDER ≤ meter.gasLeft →
+                        PqRegistrationsFv.EXEC_GAS_BUILDER + 5 * EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS ≤
+                            meter.gasLeft + (meter.reservoir - meter.spill) →
+                          message.gas < 2 ^ 256 →
+                            PqRegistrationsFv.ValueMoves message state →
+                              ∃ (ended :
+                                { evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter //
+                                  EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }),
+                                EthLib.Execution.Evm.processMessage fork message state substate meter held =
+                                    Except.ok ended ∧
+                                  PqRegistrationsFv.AddLive
+                                    (PqRegistrationsFv.addB PqRegistrationsFv.xmssVerdict message state) message state
+                                    substate ↑ended
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.Builder.add_live_builder_split
@@ -4497,20 +4491,18 @@ info: @PqRegistrationsFv.Builder.ok_iff_accepts_builder_split : ∀ {fork : EthL
                 PqRegistrationsFv.NoPrecompileAtVerifier message →
                   message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
                     message.calldata.size < 2 ^ 256 →
-                      meter.spill = 0 →
-                        PqRegistrationsFv.EXEC_GAS_BUILDER ≤ meter.gasLeft →
-                          PqRegistrationsFv.EXEC_GAS_BUILDER + 5 * EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS ≤
-                              meter.gasLeft + meter.reservoir →
-                            message.gas < 2 ^ 256 →
-                              PqRegistrationsFv.ValueMoves message state →
-                                ∃ (ended :
-                                  { evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter //
-                                    EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }),
-                                  EthLib.Execution.Evm.processMessage fork message state substate meter held =
-                                      Except.ok ended ∧
-                                    ((↑ended).error = none ↔
-                                      (PqRegistrationsFv.addB PqRegistrationsFv.xmssVerdict message state).isSome =
-                                        true)
+                      PqRegistrationsFv.EXEC_GAS_BUILDER ≤ meter.gasLeft →
+                        PqRegistrationsFv.EXEC_GAS_BUILDER + 5 * EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS ≤
+                            meter.gasLeft + (meter.reservoir - meter.spill) →
+                          message.gas < 2 ^ 256 →
+                            PqRegistrationsFv.ValueMoves message state →
+                              ∃ (ended :
+                                { evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter //
+                                  EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }),
+                                EthLib.Execution.Evm.processMessage fork message state substate meter held =
+                                    Except.ok ended ∧
+                                  ((↑ended).error = none ↔
+                                    (PqRegistrationsFv.addB PqRegistrationsFv.xmssVerdict message state).isSome = true)
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.Builder.ok_iff_accepts_builder_split
