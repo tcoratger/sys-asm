@@ -39,6 +39,17 @@ def AddLive (add : Option ((U256 → U256) × ByteArray)) (message : Message for
   | none => ended.error = some .revert ∧ ended.output = .empty ∧
       TransactionState.ReadsAs ended.state state
 
+/-- A frame that ends a call as the EIP's add function `add` says has no error exactly when `add`
+accepts. -/
+theorem AddLive.ok_iff {add : Option ((U256 → U256) × ByteArray)} {message : Message fork}
+    {state : TransactionState} {substate : Substate} {Meter : Type} [GasMeter Meter]
+    {ended : Evm fork Meter} (h : AddLive add message state substate ended) :
+    ended.error = none ↔ add.isSome := by
+  unfold AddLive at h
+  split at h <;> simp only [Option.isSome_some, Option.isSome_none]
+  · exact iff_of_true h.1 trivial
+  · exact iff_of_false (by rw [h.1]; nofun) (by simp)
+
 /-- The value moves when the message sends it: the caller checked the balance. -/
 abbrev ValueMoves (message : Message fork) (state : TransactionState) : Prop :=
   message.shouldTransferValue = true → message.value ≠ 0 →

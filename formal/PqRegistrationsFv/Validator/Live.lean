@@ -234,11 +234,7 @@ theorem ok_iff_accepts_validator
       (ended.val.error = none ↔ (addV xmssVerdict message state).isSome) := by
   obtain ⟨ended, hrun, hlive⟩ := add_live_validator hfork hcode hself hcaller hstatic hacc hvcode
     hpre hdepth hdata hgas hlt hmove
-  refine ⟨ended, hrun, ?_⟩
-  unfold AddLive at hlive
-  split at hlive <;> rename_i h <;> simp only [h, Option.isSome_some, Option.isSome_none]
-  · exact iff_of_true hlive.1 trivial
-  · exact iff_of_false (by rw [hlive.1]; nofun) (by simp)
+  exact ⟨ended, hrun, hlive.ok_iff⟩
 
 /-- With enough gas, a consolidation is added whatever the verifier address holds.
 

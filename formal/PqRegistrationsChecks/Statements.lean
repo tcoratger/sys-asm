@@ -1428,6 +1428,402 @@ info: @PqRegistrationsFv.Validator.consolidation_live : ∀ {fork : EthLib.Base.
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.Validator.consolidation_live
 
+/--
+info: @PqRegistrationsFv.meets_verifiesMeter_xmss : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.shapella ≤ fork →
+    ∀ (bound : ℕ),
+      EthLib.Execution.Evm.Logic.Meets (PqRegistrationsFv.VerifiesMeter PqRegistrationsFv.xmssVerdict)
+        (EthLib.Execution.Evm.processRunner fork bound)
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.meets_verifiesMeter_xmss
+
+/--
+info: @PqRegistrationsFv.Validator.spec_add_xmss_live_meter : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {gas : ℕ} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate} {returnData : ByteArray},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+      message.isStatic = false →
+        (state.getAccountOptional message.currentTarget).isSome = true →
+          state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+              Except.ok PqRegistrationsFv.Verifier.CODE →
+            (∀ (address : EthLib.Base.Address),
+                message.txEnv.precompiles PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS = some address →
+                  EthLib.Execution.Evm.Precompiles.isPrecompile fork (BitVec.toNat address.toU256) = false) →
+              message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                message.calldata.size < 2 ^ 256 →
+                  135500 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ gas →
+                    gas < 2 ^ 256 →
+                      ∀ {bound : ℕ} {evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter},
+                        EthLib.Execution.Evm.Logic.Covered
+                            (EthLib.Execution.Evm.Logic.At PqRegistrationsFv.Validator.CODE message 0 [] ByteArray.empty
+                              gas state substate returnData)
+                            evm →
+                          ∀ (within : EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ bound),
+                            ∃ stopped,
+                              EthLib.Execution.Evm.runFrame (EthLib.Execution.Evm.step fork) ⋯ bound
+                                    (EthLib.Execution.Evm.processRunner fork bound) evm within =
+                                  Except.ok stopped ∧
+                                match
+                                  PqRegistrationsFv.addValidator PqRegistrationsFv.xmssVerdict
+                                    (BitVec.ofNat 256 message.blockEnv.chainId.toNat) message.caller message.value
+                                    message.calldata
+                                    (EthLib.Execution.Blocks.SystemContract.storageOf state message.currentTarget) with
+                                | some (store, data) =>
+                                  stopped.error = none ∧
+                                    stopped.output = ByteArray.empty ∧
+                                      EthLib.Execution.Blocks.SystemContract.WritesStorage message.currentTarget store
+                                          state stopped.state ∧
+                                        stopped.substate.logs =
+                                          substate.logs.push
+                                            { address := message.currentTarget, topics := [], data := data }
+                                | none =>
+                                  stopped.state.ReadsAs state ∧
+                                    stopped.error = some EthLib.Execution.Evm.EvmError.revert ∧
+                                      stopped.output = ByteArray.empty
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.spec_add_xmss_live_meter
+
+/--
+info: @PqRegistrationsFv.Builder.spec_add_xmss_live_meter : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {gas : ℕ} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate} {returnData : ByteArray},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+      message.isStatic = false →
+        (state.getAccountOptional message.currentTarget).isSome = true →
+          state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+              Except.ok PqRegistrationsFv.Verifier.CODE →
+            (∀ (address : EthLib.Base.Address),
+                message.txEnv.precompiles PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS = some address →
+                  EthLib.Execution.Evm.Precompiles.isPrecompile fork (BitVec.toNat address.toU256) = false) →
+              message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                message.calldata.size < 2 ^ 256 →
+                  113400 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ gas →
+                    gas < 2 ^ 256 →
+                      ∀ {bound : ℕ} {evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter},
+                        EthLib.Execution.Evm.Logic.Covered
+                            (EthLib.Execution.Evm.Logic.At PqRegistrationsFv.Builder.CODE message 0 [] ByteArray.empty
+                              gas state substate returnData)
+                            evm →
+                          ∀ (within : EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ bound),
+                            ∃ stopped,
+                              EthLib.Execution.Evm.runFrame (EthLib.Execution.Evm.step fork) ⋯ bound
+                                    (EthLib.Execution.Evm.processRunner fork bound) evm within =
+                                  Except.ok stopped ∧
+                                match
+                                  PqRegistrationsFv.addBuilder PqRegistrationsFv.xmssVerdict
+                                    (BitVec.ofNat 256 message.blockEnv.chainId.toNat) message.caller message.value
+                                    message.calldata
+                                    (EthLib.Execution.Blocks.SystemContract.storageOf state message.currentTarget) with
+                                | some (store, data) =>
+                                  stopped.error = none ∧
+                                    stopped.output = ByteArray.empty ∧
+                                      EthLib.Execution.Blocks.SystemContract.WritesStorage message.currentTarget store
+                                          state stopped.state ∧
+                                        stopped.substate.logs =
+                                          substate.logs.push
+                                            { address := message.currentTarget, topics := [], data := data }
+                                | none =>
+                                  stopped.state.ReadsAs state ∧
+                                    stopped.error = some EthLib.Execution.Evm.EvmError.revert ∧
+                                      stopped.output = ByteArray.empty
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.spec_add_xmss_live_meter
+
+/--
+info: @PqRegistrationsFv.Validator.add_live_validator_meter : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.code = PqRegistrationsFv.Validator.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.isStatic = false →
+            (state.getAccountOptional message.currentTarget).isSome = true →
+              state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                  Except.ok PqRegistrationsFv.Verifier.CODE →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                    message.calldata.size < 2 ^ 256 →
+                      135500 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ message.gas →
+                        message.gas < 2 ^ 256 →
+                          PqRegistrationsFv.ValueMoves message state →
+                            ∃ ended,
+                              EthLib.Execution.Evm.processMessage fork message state substate
+                                    (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                                  Except.ok ended ∧
+                                PqRegistrationsFv.AddLive
+                                  (PqRegistrationsFv.addV PqRegistrationsFv.xmssVerdict message state) message state
+                                  substate ↑ended
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.add_live_validator_meter
+
+/--
+info: @PqRegistrationsFv.Builder.add_live_builder_meter : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.code = PqRegistrationsFv.Builder.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.isStatic = false →
+            (state.getAccountOptional message.currentTarget).isSome = true →
+              state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                  Except.ok PqRegistrationsFv.Verifier.CODE →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                    message.calldata.size < 2 ^ 256 →
+                      113400 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ message.gas →
+                        message.gas < 2 ^ 256 →
+                          PqRegistrationsFv.ValueMoves message state →
+                            ∃ ended,
+                              EthLib.Execution.Evm.processMessage fork message state substate
+                                    (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                                  Except.ok ended ∧
+                                PqRegistrationsFv.AddLive
+                                  (PqRegistrationsFv.addB PqRegistrationsFv.xmssVerdict message state) message state
+                                  substate ↑ended
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.add_live_builder_meter
+
+/--
+info: @PqRegistrationsFv.Validator.ok_iff_accepts_validator_meter : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.code = PqRegistrationsFv.Validator.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.isStatic = false →
+            (state.getAccountOptional message.currentTarget).isSome = true →
+              state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                  Except.ok PqRegistrationsFv.Verifier.CODE →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                    message.calldata.size < 2 ^ 256 →
+                      135500 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ message.gas →
+                        message.gas < 2 ^ 256 →
+                          PqRegistrationsFv.ValueMoves message state →
+                            ∃ ended,
+                              EthLib.Execution.Evm.processMessage fork message state substate
+                                    (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                                  Except.ok ended ∧
+                                ((↑ended).error = none ↔
+                                  (PqRegistrationsFv.addV PqRegistrationsFv.xmssVerdict message state).isSome = true)
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.ok_iff_accepts_validator_meter
+
+/--
+info: @PqRegistrationsFv.Builder.ok_iff_accepts_builder_meter : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.code = PqRegistrationsFv.Builder.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.isStatic = false →
+            (state.getAccountOptional message.currentTarget).isSome = true →
+              state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                  Except.ok PqRegistrationsFv.Verifier.CODE →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                    message.calldata.size < 2 ^ 256 →
+                      113400 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ message.gas →
+                        message.gas < 2 ^ 256 →
+                          PqRegistrationsFv.ValueMoves message state →
+                            ∃ ended,
+                              EthLib.Execution.Evm.processMessage fork message state substate
+                                    (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                                  Except.ok ended ∧
+                                ((↑ended).error = none ↔
+                                  (PqRegistrationsFv.addB PqRegistrationsFv.xmssVerdict message state).isSome = true)
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.ok_iff_accepts_builder_meter
+
+/--
+info: @PqRegistrationsFv.Validator.consolidation_live_meter : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.code = PqRegistrationsFv.Validator.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.isStatic = false →
+            (state.getAccountOptional message.currentTarget).isSome = true →
+              message.calldata.size = 128 →
+                135500 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ message.gas →
+                  message.gas < 2 ^ 256 →
+                    PqRegistrationsFv.ValueMoves message state →
+                      ∃ ended,
+                        EthLib.Execution.Evm.processMessage fork message state substate
+                              (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                            Except.ok ended ∧
+                          PqRegistrationsFv.AddLive (PqRegistrationsFv.addV (fun x => false) message state) message
+                            state substate ↑ended
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.consolidation_live_meter
+
+/--
+info: @PqRegistrationsFv.Validator.add_live_validator_fork : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.code = PqRegistrationsFv.Validator.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.isStatic = false →
+            (state.getAccountOptional message.currentTarget).isSome = true →
+              state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                  Except.ok PqRegistrationsFv.Verifier.CODE →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                    message.calldata.size < 2 ^ 256 →
+                      135500 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ message.gas →
+                        message.gas < 2 ^ 256 →
+                          PqRegistrationsFv.ValueMoves message state →
+                            EthLib.Execution.Evm.withForkMeter fork
+                              fun Meter [EthLib.Execution.Evm.GasMeter Meter]
+                                [EthLib.Execution.Evm.LawfulGasMeter Meter] =>
+                              ∃ ended,
+                                EthLib.Execution.Evm.processMessage fork message state substate
+                                      (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                                    Except.ok ended ∧
+                                  PqRegistrationsFv.AddLive
+                                    (PqRegistrationsFv.addV PqRegistrationsFv.xmssVerdict message state) message state
+                                    substate ↑ended
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.add_live_validator_fork
+
+/--
+info: @PqRegistrationsFv.Builder.add_live_builder_fork : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.code = PqRegistrationsFv.Builder.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.isStatic = false →
+            (state.getAccountOptional message.currentTarget).isSome = true →
+              state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                  Except.ok PqRegistrationsFv.Verifier.CODE →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                    message.calldata.size < 2 ^ 256 →
+                      113400 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ message.gas →
+                        message.gas < 2 ^ 256 →
+                          PqRegistrationsFv.ValueMoves message state →
+                            EthLib.Execution.Evm.withForkMeter fork
+                              fun Meter [EthLib.Execution.Evm.GasMeter Meter]
+                                [EthLib.Execution.Evm.LawfulGasMeter Meter] =>
+                              ∃ ended,
+                                EthLib.Execution.Evm.processMessage fork message state substate
+                                      (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                                    Except.ok ended ∧
+                                  PqRegistrationsFv.AddLive
+                                    (PqRegistrationsFv.addB PqRegistrationsFv.xmssVerdict message state) message state
+                                    substate ↑ended
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.add_live_builder_fork
+
+/--
+info: @PqRegistrationsFv.Validator.ok_iff_accepts_validator_fork : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.code = PqRegistrationsFv.Validator.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.isStatic = false →
+            (state.getAccountOptional message.currentTarget).isSome = true →
+              state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                  Except.ok PqRegistrationsFv.Verifier.CODE →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                    message.calldata.size < 2 ^ 256 →
+                      135500 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ message.gas →
+                        message.gas < 2 ^ 256 →
+                          PqRegistrationsFv.ValueMoves message state →
+                            EthLib.Execution.Evm.withForkMeter fork
+                              fun Meter [EthLib.Execution.Evm.GasMeter Meter]
+                                [EthLib.Execution.Evm.LawfulGasMeter Meter] =>
+                              ∃ ended,
+                                EthLib.Execution.Evm.processMessage fork message state substate
+                                      (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                                    Except.ok ended ∧
+                                  ((↑ended).error = none ↔
+                                    (PqRegistrationsFv.addV PqRegistrationsFv.xmssVerdict message state).isSome = true)
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.ok_iff_accepts_validator_fork
+
+/--
+info: @PqRegistrationsFv.Builder.ok_iff_accepts_builder_fork : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.code = PqRegistrationsFv.Builder.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.isStatic = false →
+            (state.getAccountOptional message.currentTarget).isSome = true →
+              state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                  Except.ok PqRegistrationsFv.Verifier.CODE →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                    message.calldata.size < 2 ^ 256 →
+                      113400 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ message.gas →
+                        message.gas < 2 ^ 256 →
+                          PqRegistrationsFv.ValueMoves message state →
+                            EthLib.Execution.Evm.withForkMeter fork
+                              fun Meter [EthLib.Execution.Evm.GasMeter Meter]
+                                [EthLib.Execution.Evm.LawfulGasMeter Meter] =>
+                              ∃ ended,
+                                EthLib.Execution.Evm.processMessage fork message state substate
+                                      (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                                    Except.ok ended ∧
+                                  ((↑ended).error = none ↔
+                                    (PqRegistrationsFv.addB PqRegistrationsFv.xmssVerdict message state).isSome = true)
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.ok_iff_accepts_builder_fork
+
+/--
+info: @PqRegistrationsFv.Validator.consolidation_live_fork : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate},
+  EthLib.Base.Fork.shapella ≤ fork →
+    message.code = PqRegistrationsFv.Validator.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.isStatic = false →
+            (state.getAccountOptional message.currentTarget).isSome = true →
+              message.calldata.size = 128 →
+                135500 * EthLib.Execution.Evm.storageGasScale fork + 30000 ≤ message.gas →
+                  message.gas < 2 ^ 256 →
+                    PqRegistrationsFv.ValueMoves message state →
+                      EthLib.Execution.Evm.withForkMeter fork
+                        fun Meter [EthLib.Execution.Evm.GasMeter Meter] [EthLib.Execution.Evm.LawfulGasMeter Meter] =>
+                        ∃ ended,
+                          EthLib.Execution.Evm.processMessage fork message state substate
+                                (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                              Except.ok ended ∧
+                            PqRegistrationsFv.AddLive (PqRegistrationsFv.addV (fun x => false) message state) message
+                              state substate ↑ended
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.consolidation_live_fork
+
 /-! ## The definitions they state -/
 
 /--
@@ -1773,6 +2169,18 @@ fun {fork} verdict =>
 -/
 #guard_msgs (whitespace := lax) in
 #print PqRegistrationsFv.VerifiesUpToGas
+
+/--
+info: @[reducible, expose] def PqRegistrationsFv.VerifiesMeter : {fork : EthLib.Base.Fork} →
+  (ByteArray → Bool) →
+    EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter →
+      EthLib.Execution.Evm.Message fork → EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter → Prop :=
+fun {fork} verdict =>
+  EthLib.Execution.Evm.Logic.RunsAsMeter PqRegistrationsFv.Verifier.CODE PqRegistrationsFv.VerifierCall
+    (PqRegistrationsFv.VerifierAnswers verdict)
+-/
+#guard_msgs (whitespace := lax) in
+#print PqRegistrationsFv.VerifiesMeter
 
 /--
 info: @[expose] def EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS : EthLib.Base.Address :=
