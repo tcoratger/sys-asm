@@ -109,3 +109,51 @@ info: 'PqRegistrationsFv.queueBounded_addBuilder' depends on axioms: [propext, Q
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.queueBounded_addBuilder
+
+/--
+info: 'PqRegistrationsFv.Validator.create2Address_eq' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.create2Address_eq
+
+/--
+info: 'PqRegistrationsFv.Validator.processCreateMessage_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.processCreateMessage_eq
+
+/--
+info: 'PqRegistrationsFv.Validator.processCreateMessage_getAccountCode' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.processCreateMessage_getAccountCode
+
+/--
+info: 'PqRegistrationsFv.Validator.processCreateMessage_predeploy' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.processCreateMessage_predeploy
+
+/--
+info: 'PqRegistrationsFv.Builder.create2Address_eq' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.create2Address_eq
+
+/--
+info: 'PqRegistrationsFv.Builder.processCreateMessage_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.processCreateMessage_eq
+
+/--
+info: 'PqRegistrationsFv.Builder.processCreateMessage_getAccountCode' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.processCreateMessage_getAccountCode
+
+/--
+info: 'PqRegistrationsFv.Builder.processCreateMessage_predeploy' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.processCreateMessage_predeploy

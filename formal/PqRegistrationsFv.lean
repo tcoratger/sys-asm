@@ -13,3 +13,4 @@ public import PqRegistrationsFv.Validator.SystemCall
 public import PqRegistrationsFv.Builder.SystemCall
 public import PqRegistrationsFv.Bounded
 public import PqRegistrationsFv.Constructor
+public import PqRegistrationsFv.Deploy
