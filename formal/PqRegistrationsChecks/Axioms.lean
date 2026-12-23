@@ -735,3 +735,201 @@ info: 'PqRegistrationsFv.writesStateGas.eq_2' does not depend on any axioms
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms PqRegistrationsFv.writesStateGas.eq_2
+
+/--
+info: 'PqRegistrationsFv.queueOf_insert' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueOf_insert
+
+/--
+info: 'PqRegistrationsFv.queueOf_afterSystemCall' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueOf_afterSystemCall
+
+/--
+info: 'PqRegistrationsFv.systemCallOutput_eq' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.systemCallOutput_eq
+
+/--
+info: 'PqRegistrationsFv.takenRequests_empty' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.takenRequests_empty
+
+/--
+info: 'PqRegistrationsFv.afterSystemCall_reset' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.afterSystemCall_reset
+
+/--
+info: 'PqRegistrationsFv.afterSystemCall_clears' depends on axioms: [propext]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.afterSystemCall_clears
+
+/--
+info: 'PqRegistrationsFv.afterSystemCall_inhibits' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.afterSystemCall_inhibits
+
+/--
+info: 'PqRegistrationsFv.chunks_concatBytes' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.chunks_concatBytes
+
+/--
+info: 'PqRegistrationsFv.Contract.fifo' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Contract.fifo
+
+/--
+info: 'PqRegistrationsFv.Contract.bounded' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Contract.bounded
+
+/--
+info: 'PqRegistrationsFv.Contract.outputs_chunks' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Contract.outputs_chunks
+
+/--
+info: 'PqRegistrationsFv.Contract.fifo_logs' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Contract.fifo_logs
+
+/--
+info: 'PqRegistrationsFv.validatorRecord_ofNat' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.validatorRecord_ofNat
+
+/--
+info: 'PqRegistrationsFv.size_validatorRecord' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.size_validatorRecord
+
+/--
+info: 'PqRegistrationsFv.queueOf_addValidator' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueOf_addValidator
+
+/--
+info: 'PqRegistrationsFv.drain_validator' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.drain_validator
+
+/--
+info: 'PqRegistrationsFv.addValidator_inhibited' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.addValidator_inhibited
+
+/--
+info: 'PqRegistrationsFv.fifo_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.fifo_validator
+
+/--
+info: 'PqRegistrationsFv.queueBounded_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueBounded_validator
+
+/--
+info: 'PqRegistrationsFv.builderRecord_ofNat' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.builderRecord_ofNat
+
+/--
+info: 'PqRegistrationsFv.size_builderRecord' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.size_builderRecord
+
+/--
+info: 'PqRegistrationsFv.queueOf_addBuilder' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueOf_addBuilder
+
+/--
+info: 'PqRegistrationsFv.drain_builder' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.drain_builder
+
+/--
+info: 'PqRegistrationsFv.addBuilder_inhibited' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.addBuilder_inhibited
+
+/--
+info: 'PqRegistrationsFv.fifo_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.fifo_builder
+
+/--
+info: 'PqRegistrationsFv.queueBounded_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueBounded_builder
+
+/--
+info: 'PqRegistrationsFv.builderRecordOf_requestWords' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.builderRecordOf_requestWords
+
+/--
+info: 'PqRegistrationsFv.validatorRecordOf_words' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.validatorRecordOf_words
+
+/--
+info: 'PqRegistrationsFv.validatorRecordOf_log' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.validatorRecordOf_log
+
+/--
+info: 'PqRegistrationsFv.validatorRecordOf_added' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.validatorRecordOf_added
+
+/--
+info: 'PqRegistrationsFv.builderRecordOf_added' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.builderRecordOf_added
+
+/--
+info: 'PqRegistrationsFv.fifo_validator_logs' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.fifo_validator_logs
+
+/--
+info: 'PqRegistrationsFv.fifo_builder_logs' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.fifo_builder_logs
