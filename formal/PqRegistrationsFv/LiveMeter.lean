@@ -2,6 +2,8 @@ module
 
 public import PqRegistrationsFv.Live
 public import EthLib.Execution.Proofs.Evm.Logic.CallMeter
+public import EthLib.Execution.Proofs.Evm.Logic.StateGasLedger
+public import PqRegistrationsFv.StateGas
 
 /-!
 # Liveness under the state gas meter: the parts both contracts share
@@ -9,6 +11,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.CallMeter
 - The verifier assumption under the state gas meter holds of the interpreter.
 - The interpreter never fails on a message that covers a message to the verifier.
 - A specification under one counter runs a covering frame under that meter to its end.
+- From Glamsterdam, that run keeps the ledger of state gas, so a call that adds pays its writes.
 -/
 
 @[expose] public section
@@ -18,8 +21,9 @@ namespace PqRegistrationsFv
 open EthLib.Base (Fork U256)
 open EthLib.Execution.Evm
 open EthLib.Execution.Evm.Logic
+open EthLib.Execution.Evm.GasCosts
 open EthLib.Execution.State (TransactionState)
-open EthLib.Execution.Blocks.SystemContract (WritesStorage Answer)
+open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage Answer)
 
 variable {fork : Fork}
 
@@ -213,6 +217,139 @@ theorem runFrame_covered_xmss (hfork : .shapella ≤ fork) {P Q : Evm fork Nat �
     (fun _ _ _ _ _ follows covers fits h => verifiesUpToGas_lowerMeter follows covers fits h)
     (meets_verifiesMeter_xmss hfork bound).meetsOk
     (fun _ _ lt e fits hS => processRunner_ne_error_meter hfork bound lt fits e hS) start within
+
+/-! ## Runs that keep the ledger of state gas -/
+
+/-- From Glamsterdam, a specification over code that the ledger follows runs a covering frame.
+
+The run is under the state gas meter, and it stops in a frame that follows a frame of `Q`.
+
+That frame has the ledger of the start, if it has no error.
+
+Each child of a static message must keep the ledger. -/
+theorem runFrame_coveredLedger (hfork : .glamsterdam ≤ fork)
+    {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    {S : Evm fork Nat → Message fork → Prop} {P Q : Evm fork Nat → Prop}
+    -- The specification under one counter, whose runner may fail on the messages of `S`.
+    (h : SpecOn fork callee S P Q)
+    -- Each frame of the precondition has checked code, its flags, an opcode position and no error.
+    (ready : ∀ low, P low → SupportedCode low.code = true ∧
+      low.validJumpDestinations = validJumpDestinations low.code ∧
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none)
+    -- The frames of the postcondition have no error, or a revert.
+    (ends : ∀ low, Q low → Carried low.error)
+    -- A frame that ends a covering message meets the assumption under one counter, gas capped.
+    (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
+      MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
+      callee caller message (lowerMeter child message))
+    -- A frame that ends a static message under the assumption keeps the ledger.
+    (child : ∀ caller message child, calleeH caller message child →
+      StaticMessage caller.state message → ChildLedger caller message child)
+    -- Any bound on the gas of messages, and a runner that meets the assumption under the meter.
+    {bound : Nat} {runChild : MessageRunner fork StateGasMeter bound}
+    (meets : MeetsOk calleeH runChild)
+    -- The runner never fails on a message that covers one of `S`, with gas that fits a word.
+    (never : ∀ caller message lt e, message.gas < 2 ^ 256 → CoversMessage S caller message →
+      runChild caller message lt ≠ .error e)
+    -- A frame that covers a frame of `P` with the ledger `k`, within the bound.
+    {k : Int} {evm : Evm fork StateGasMeter} (start : Covered P evm) (ledger : LedgerAt k evm)
+    (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    ∃ stopped, runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok stopped ∧
+      (∃ low, Q low ∧ FollowsMeter low stopped) ∧ LedgerAt k stopped := by
+  rcases (h.coveredLedger hfork ready ends compat child k).runFrame meets ⟨start, ledger⟩
+      within with
+    ⟨stopped, hrun, ⟨low, hq, follows, -⟩, hl⟩ |
+      ⟨after, caller, message, _, lt, e, reach, -, sent, hS, hfail, -⟩
+  · exact ⟨stopped, hrun, ⟨low, hq, follows⟩, hl⟩
+  · -- The message holds less gas than the frame that sends it, which fits a word.
+    have fits : message.gas < 2 ^ 256 := by
+      have := (step_child_lt sent).1
+      have := reach.gasHeld_le StepBy.gasHeld_le
+      obtain ⟨-, -, -, held⟩ := start
+      omega
+    exact absurd hfail (never caller message lt e fits hS)
+
+/-- The assumption on the calls to the verifier code, with the ledger of a static message. -/
+abbrev VerifiesLedger (verdict : ByteArray → Bool) (caller : Evm fork StateGasMeter)
+    (message : Message fork) (child : Evm fork StateGasMeter) : Prop :=
+  VerifiesMeter verdict caller message child ∧
+    (StaticMessage caller.state message → ChildLedger caller message child)
+
+/-- From Glamsterdam, a specification of the add path over code that the ledger follows runs.
+
+The run is under the state gas meter and its interpreter, with the vendored leanXMSS verifier.
+
+It stops in a frame that follows a frame of `Q`, and that has the ledger of the start. -/
+theorem runFrame_coveredLedger_xmss (hfork : .glamsterdam ≤ fork) {P Q : Evm fork Nat → Prop}
+    (h : SpecOn fork (VerifiesUpToGas xmssVerdict) VerifierMessage P Q)
+    (ready : ∀ low, P low → SupportedCode low.code = true ∧
+      low.validJumpDestinations = validJumpDestinations low.code ∧
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none)
+    (ends : ∀ low, Q low → Carried low.error) {bound : Nat} {k : Int}
+    {evm : Evm fork StateGasMeter} (start : Covered P evm) (ledger : LedgerAt k evm)
+    (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    ∃ stopped, runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) evm
+        within = .ok stopped ∧
+      (∃ low, Q low ∧ FollowsMeter low stopped) ∧ LedgerAt k stopped := by
+  have shapella : .shapella ≤ fork := Nat.le_trans (by decide) hfork
+  exact runFrame_coveredLedger (calleeH := VerifiesLedger xmssVerdict) hfork h ready ends
+    (fun _ _ _ _ _ follows covers fits h => verifiesUpToGas_lowerMeter follows covers fits h.1)
+    (fun _ _ _ h => h.2)
+    (fun caller message lt child hr =>
+      ⟨(meets_verifiesMeter_xmss shapella bound).meetsOk caller message lt child hr,
+        processRunner_childLedger hfork bound caller message lt child hr⟩)
+    (fun _ _ lt e fits hS => processRunner_ne_error_meter shapella bound lt fits e hS) start ledger
+    within
+
+/-- The start frame of a message keeps the ledger of state gas of its state.
+
+It has used no state gas, so its ledger is less the state gas of the fresh slots of the state. -/
+theorem ledgerAt_startFrame {message : Message fork} (hcode : LedgerCode message.code = true)
+    (state : TransactionState) (substate : Substate) :
+    LedgerAt (-(STORAGE_SET_STATE_GAS * state.freshSlots.card : Int))
+      (startFrame message state substate (GasMeter.start message.gas message.reservoir)) :=
+  ⟨hcode, fun _ => by
+    simp [slotLedger, startFrame, GasMeter.start, StateGasMeter.stateGasUsed_start]⟩
+
+/-- **From Glamsterdam, a call that adds pays the state gas of the writes of its request.**
+
+Its frame stops with no error and keeps the ledger of state gas.
+
+It holds the writes of an insertion into the queue, and the words before the transaction. -/
+theorem stateGasUsed_insert (hfork : .glamsterdam ≤ fork) {message : Message fork}
+    {state : TransactionState} {substate : Substate} (hself : precompileAddress fork message = none)
+    (hv : message.value = 0) {words : List U256}
+    {stopped : Evm fork StateGasMeter}
+    (hrun : runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
+      (startFrame message state substate (GasMeter.start message.gas message.reservoir))
+      (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) = .ok stopped)
+    (herr : stopped.error = none)
+    (hw : WritesStorage message.currentTarget
+      (insert words (storageOf state message.currentTarget)) state stopped.state)
+    (horig : stopped.state.getStorageOriginal = state.getStorageOriginal)
+    (ledger : LedgerAt (-(STORAGE_SET_STATE_GAS * state.freshSlots.card : Int)) stopped) :
+    ∃ ended, processMessage (Meter := StateGasMeter) fork message state substate = .ok ended ∧
+      ended.val.gas.stateGasUsed = insertStateGas fork (originalOf state message.currentTarget)
+        words (storageOf state message.currentTarget) := by
+  have hstart := startState_of_paris (Nat.le_trans (by decide) hfork) message state
+  have noValue : ¬(message.shouldTransferValue = true ∧ message.value ≠ 0) := fun h => h.2 hv
+  rw [← hstart] at hrun
+  obtain ⟨ended, hpm, hend⟩ := processMessage_of_runFrame
+    (fun h => processMessage_map_val noValue hself h) hrun
+  refine ⟨ended, hpm, ?_⟩
+  rw [hend]
+  simp only [rollbackOnError, herr, Option.isSome_none, Bool.false_eq_true, ite_false]
+  -- The ledger gives the state gas of the fresh slots that the frame adds.
+  have hl := ledger.2 herr
+  simp only [slotLedger] at hl
+  have hcard := card_freshSlots_of_writesStorage (writtenSlots (insertWrites words
+    (storageOf state message.currentTarget))) hw horig fun k hk => by
+      rw [← applyWrites_insertWrites]
+      exact applyWrites_of_notMem hk
+  rw [insertStateGas_eq hfork, ← hcard]
+  rw [storageSetStateGas_eq] at *
+  omega
 
 /-! ## The ends of the add path -/
 

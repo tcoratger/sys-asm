@@ -10,15 +10,17 @@ public import PqRegistrationsFv.Validator.Live
 - It ends with no error exactly when the EIP's add function accepts, with its writes and log.
 - Otherwise it reverts with no output and leaves the state as it was.
 - So liveness holds for the meter of every fork, the state gas meter from Glamsterdam included.
+- From Glamsterdam, a call that adds pays exactly the state gas of its six writes, by EIP-8037.
 -/
 
 @[expose] public section
 
 namespace PqRegistrationsFv.Validator
 
-open EthLib.Base (Fork U256)
+open EthLib.Base (Fork U256 Address)
 open EthLib.Execution.Evm
 open EthLib.Execution.Evm.Logic
+open EthLib.Execution.Evm.GasCosts
 open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage)
 
@@ -181,6 +183,194 @@ theorem consolidation_live_meter (hfork : .shapella ≤ fork)
       (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _))
     exact ⟨stopped, hrun, addStops_followsMeter hq follows⟩
   · simp only [addV, addValidator, ne_eq, hv, not_false_eq_true, true_or, ↓reduceIte]
+
+/-! ## The state gas of a call -/
+
+/-- Each opcode of the runtime code is one that the ledger of state gas follows.
+
+Its one call is STATICCALL, and it has no creation and no SELFDESTRUCT. -/
+theorem ledgerCode_CODE : LedgerCode CODE = true := by
+  decide +kernel
+
+/-- From Glamsterdam, a call from another address does what the EIP's add function says.
+
+The frame covers a frame of the contract under one counter, with the ledger of state gas `k`.
+
+A call that adds keeps the words of storage before the transaction, and that ledger. -/
+theorem spec_add_xmss_ledger_meter
+    -- A fork with the state gas meter.
+    (hfork : .glamsterdam ≤ fork)
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    (hstatic : message.isStatic = false)
+    (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    (hcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
+      .ok Verifier.CODE)
+    (hpre : ∀ address, message.txEnv.precompiles LEANXMSS_VERIFIER_ADDRESS = some address →
+      Precompiles.isPrecompile fork address.toU256.toNat = false)
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    (hdata : message.calldata.size < 2 ^ 256)
+    (hgas : 135500 * storageGasScale fork + 30000 ≤ gas)
+    (hlt : gas < 2 ^ 256)
+    -- Any bound on the gas of messages, and a frame that covers a frame of the contract.
+    {bound : Nat} {k : Int} {evm : Evm fork StateGasMeter}
+    (start : Covered (At CODE message 0 [] .empty gas state substate returnData) evm)
+    (ledger : LedgerAt k evm) (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    ∃ stopped, runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) evm
+        within = .ok stopped ∧ LedgerAt k stopped ∧
+      match addValidator xmssVerdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
+          message.caller message.value message.calldata
+          (storageOf state message.currentTarget) with
+      | some (store, _) =>
+        stopped.error = none ∧ WritesStorage message.currentTarget store state stopped.state ∧
+          stopped.state.getStorageOriginal = state.getStorageOriginal
+      | none => stopped.error = some .revert := by
+  have shapella : .shapella ≤ fork := Nat.le_trans (by decide) hfork
+  obtain ⟨stopped, hrun, ⟨low, hq, follows⟩, hl⟩ := runFrame_coveredLedger_xmss hfork
+    (spec_addOn_original shapella hcaller hstatic hacc hcode hpre hdepth hdata hgas hlt)
+    (fun _ hat => hat.ready supportedCode_CODE (zero_boundary _))
+    (fun _ h => by
+      revert h
+      split
+      · exact fun h => .inl h.1
+      · exact fun h => .inr h.2.1) start ledger within
+  refine ⟨stopped, hrun, hl, ?_⟩
+  obtain ⟨_, -, rfl⟩ := follows
+  generalize addValidator xmssVerdict (BitVec.ofNat 256 message.blockEnv.chainId.toNat)
+    message.caller message.value message.calldata (storageOf state message.currentTarget) = add
+    at hq ⊢
+  rcases add with _ | ⟨store, data⟩
+  · exact hq.2.1
+  · exact ⟨hq.1, hq.2.2.1, hq.2.2.2.2⟩
+
+/-- A call that the validator add function accepts stores the five words of its request.
+
+The add function accepts only a call with no value. -/
+theorem addValidator_eq_some {verdict : ByteArray → Bool} {chainId : U256} {caller : Address}
+    {value : U256} {input : ByteArray} {read store : U256 → U256} {data : ByteArray}
+    (h : addValidator verdict chainId caller value input read = some (store, data)) :
+    value = 0 ∧ store = insert (validatorRequestWords caller input) read := by
+  unfold addValidator at h
+  split at h
+  · cases h
+  rename_i hv
+  refine ⟨by simpa using (not_or.mp hv).1, ?_⟩
+  split at h
+  · rename_i h1
+    dsimp only at h
+    split at h
+    · cases h
+    split at h
+    · cases h
+      simp [validatorRequestWords, h1]
+    · cases h
+  · rename_i h1
+    dsimp only at h
+    split at h
+    · split at h
+      · cases h
+        simp [validatorRequestWords, h1]
+      · cases h
+    · cases h
+
+/-- **T2 with state gas, validator.** From Glamsterdam, a call pays the state gas of its writes.
+
+With enough gas, it never aborts and ends as the EIP says, as in T2 under the meter.
+
+A call that adds pays the state gas of the six writes of its request, by EIP-8037.
+
+Each write charges the state gas of a new slot less a refill, from the word before the
+transaction, the word now and the new word.
+
+A call that reverts uses no state gas. -/
+theorem add_stateGas_validator_meter
+    -- A fork with the state gas meter.
+    (hfork : .glamsterdam ≤ fork)
+    (hcode : message.code = Validator.CODE) (hself : precompileAddress fork message = none)
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    (hstatic : message.isStatic = false)
+    (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    (hvcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
+      .ok Verifier.CODE)
+    (hpre : NoPrecompileAtVerifier message)
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    (hdata : message.calldata.size < 2 ^ 256)
+    (hgas : 135500 * storageGasScale fork + 30000 ≤ message.gas) (hlt : message.gas < 2 ^ 256)
+    (hmove : ValueMoves message state) :
+    ∃ ended, processMessage (Meter := StateGasMeter) fork message state substate = .ok ended ∧
+      AddLive (addV xmssVerdict message state) message state substate ended.val ∧
+      ended.val.gas.stateGasUsed =
+        match addV xmssVerdict message state with
+        | some _ => insertStateGas fork (originalOf state message.currentTarget)
+            (validatorRequestWords message.caller message.calldata)
+            (storageOf state message.currentTarget)
+        | none => 0 := by
+  have shapella : .shapella ≤ fork := Nat.le_trans (by decide) hfork
+  obtain ⟨ended, hrun, hlive⟩ := add_live_validator_meter shapella hcode hself hcaller hstatic
+    hacc hvcode hpre hdepth hdata hgas hlt hmove
+  refine ⟨ended, hrun, hlive, ?_⟩
+  revert hlive
+  rcases hadd : addV xmssVerdict message state with _ | ⟨store, data⟩
+  · -- A call that reverts rolls its state gas back.
+    intro hlive
+    exact stateGasUsed_processMessage_of_error hrun (by rw [hlive.1]; nofun)
+  · intro _
+    obtain ⟨hv, hstore⟩ := addValidator_eq_some hadd
+    obtain ⟨stopped, hframe, hl, herr, hw, horig⟩ := by
+      have h := spec_add_xmss_ledger_meter (returnData := .empty) hfork hcaller hstatic hacc
+        hvcode hpre hdepth hdata hgas hlt (covered_startFrame hcode state substate hlt)
+        (ledgerAt_startFrame (by rw [hcode]; exact ledgerCode_CODE) state substate)
+        (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _))
+      simp only [addV] at hadd
+      rw [hadd] at h
+      exact h
+    rw [hstore] at hw
+    obtain ⟨ended', hrun', hused⟩ := stateGasUsed_insert hfork hself hv hframe herr hw horig hl
+    rw [hrun] at hrun'
+    cases hrun'
+    exact hused
+
+/-- From Glamsterdam, a call that adds pays at most the state gas of six new slots.
+
+It pays state gas only for a slot whose word is zero now and was zero before the transaction.
+
+The queue never clears the slots of the requests it takes.
+
+So a call whose slots still hold words of earlier requests that are not zero pays for slot 3 at
+most. -/
+theorem stateGas_le_validator
+    (hfork : .glamsterdam ≤ fork)
+    (hcode : message.code = Validator.CODE) (hself : precompileAddress fork message = none)
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    (hstatic : message.isStatic = false)
+    (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
+    (hvcode : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
+      .ok Verifier.CODE)
+    (hpre : NoPrecompileAtVerifier message)
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    (hdata : message.calldata.size < 2 ^ 256)
+    (hgas : 135500 * storageGasScale fork + 30000 ≤ message.gas) (hlt : message.gas < 2 ^ 256)
+    (hmove : ValueMoves message state) :
+    ∃ ended, processMessage (Meter := StateGasMeter) fork message state substate = .ok ended ∧
+      ended.val.gas.stateGasUsed ≤ STORAGE_SET_STATE_GAS *
+        ((writtenSlots (insertWrites (validatorRequestWords message.caller message.calldata)
+          (storageOf state message.currentTarget))).filter fun slot =>
+            originalOf state message.currentTarget slot = 0 ∧
+              storageOf state message.currentTarget slot = 0).card ∧
+      ended.val.gas.stateGasUsed ≤ 6 * STORAGE_SET_STATE_GAS := by
+  obtain ⟨ended, hrun, -, hused⟩ := add_stateGas_validator_meter (substate := substate) hfork
+    hcode hself hcaller hstatic hacc hvcode hpre hdepth hdata hgas hlt hmove
+  refine ⟨ended, hrun, ?_⟩
+  have hle := insertStateGas_le hfork (originalOf state message.currentTarget)
+    (validatorRequestWords message.caller message.calldata) (storageOf state message.currentTarget)
+  have hlen := insertStateGas_le_length hfork (originalOf state message.currentTarget)
+    (validatorRequestWords message.caller message.calldata) (storageOf state message.currentTarget)
+  rw [show (validatorRequestWords message.caller message.calldata).length = 5 from rfl] at hlen
+  rw [hused]
+  split
+  · refine ⟨hle, ?_⟩
+    rw [storageSetStateGas_eq] at *
+    omega
+  · exact ⟨Int.mul_nonneg (by decide) (Int.natCast_nonneg _), by decide⟩
 
 /-! ## With the meter of the fork -/
 

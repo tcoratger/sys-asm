@@ -39,6 +39,12 @@ Each theorem holds for both contracts, from Shapella on, with the rules of the f
   - With input, it sets the inhibitor and returns nothing.
   - With no input, it returns the first 1,024 records, moves the head, resets an empty queue, and clears the inhibitor.
 - `systemCall_validator`, `systemCall_builder`: the same at the level of the block, through EthLib's system call, under the state gas meter of EIP-8037.
+- `add_stateGas_validator_meter`, `add_stateGas_builder_meter`: from Glamsterdam, under the state gas meter of EIP-8037, a call ends as `spec_add` says and uses exactly the state gas of its writes.
+  - Each write charges the state gas of a new slot (97,920) when the slot is zero now and was zero before the transaction, and the new word is not zero.
+  - It refills that state gas when it clears such a slot, and charges none otherwise.
+  - A call that reverts uses no state gas.
+- `stateGas_le_validator`, `stateGas_le_builder`: so a call that adds uses at most 6 × 97,920 (validator) or 5 × 97,920 (builder) of state gas, and only for slots that are zero now and were zero before the transaction.
+  The system call never clears the slots of the requests it takes, so after the queue empties, a call over nonzero words of earlier requests pays for slot 3 at most.
 - `queueBounded_afterSystemCall`, `queueBounded_addValidator`, `queueBounded_addBuilder`: every call keeps the head of the queue at or before its tail.
   This discharges the hypothesis of the system call theorems from a zero storage.
 - `initcode_returns_code`, `initcode_reverts_of_value`: the initcode returns exactly the runtime code for 139 (validator) or 121 (builder) gas, and reverts on value for 20 gas.
@@ -63,7 +69,7 @@ No build checks the two together yet:
 
 - **Forks.** EthLib's last fork is Glamsterdam, so the theorems use its rules, not those of a later fork.
 - **Chain id.** EthLib holds the chain id as a 64-bit number, so the proof says nothing about a chain id of `2^64` or more.
-- **State gas meter.** `spec_add` uses EthLib's single gas counter; only the system call is proved under EIP-8037.
+- **State gas meter.** `spec_add` uses EthLib's single gas counter; the state gas of a call that adds is proved under EIP-8037 only with the gas that `spec_add` asks for, not for a call with less gas that still succeeds.
 - **Message level.** `spec_add` is a statement about the frame of the call, not about a whole transaction.
 - **Excluded calls.** `spec_add` assumes a non-static call, code at the verifier address, no precompile there, a depth below 1,024 and enough gas.
   The EIP makes the excluded cases revert; the proof does not cover them.
