@@ -16,8 +16,8 @@ The source is the pseudocode of [EIP-8483][eip-8483] at the hegota-devnet-2 revi
 
 namespace PqRegistrationsFv
 
-open EthLib.Base (U256 Address)
-open EthLib.Execution.Evm (wordBytes keccak loadWord)
+open EthLib.Base (Fork U256 Address)
+open EthLib.Execution.Evm (wordBytes keccak loadWord sstoreStateGas sstoreStateRefill)
 open EthLib.Execution.Blocks.RequestQueue (setSlot taken numDequeued)
 
 /-! ## Constants -/
@@ -141,6 +141,37 @@ def insert (words : List U256) (read : U256 → U256) : U256 → U256 :=
     read
   setSlot stored 3 (read 3 + 1)
 
+/-- The writes of an insertion into the queue, in order: each is a slot and its new word.
+
+The words go from slot `4 + tail * words.length`, then the tail grows by one in slot 3. -/
+def insertWrites (words : List U256) (read : U256 → U256) : List (U256 × U256) :=
+  let start := 4 + read 3 * BitVec.ofNat 256 words.length
+  words.zipIdx.map (fun (word, j) => (start + BitVec.ofNat 256 j, word)) ++ [(3, read 3 + 1)]
+
+/-- The state gas that writes to the storage `read` pay in turn, by [EIP-8037][eip-8037].
+
+Each write pays the state gas of SSTORE, less the state gas that SSTORE refills.
+
+Both depend on the word of the slot before the transaction, its word now, and the new word.
+
+`original` gives the words before the transaction; the word now is that of the writes before.
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level -/
+def writesStateGas (fork : Fork) (original : U256 → U256) :
+    List (U256 × U256) → (U256 → U256) → Int
+  | [], _ => 0
+  | (slot, word) :: rest, read =>
+    ((sstoreStateGas fork (original slot) (read slot) word : Int) -
+        sstoreStateRefill fork (original slot) (read slot) word) +
+      writesStateGas fork original rest (setSlot read slot word)
+
+/-- The state gas of the writes of an insertion into the queue, by [EIP-8037][eip-8037].
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level -/
+def insertStateGas (fork : Fork) (original : U256 → U256) (words : List U256)
+    (read : U256 → U256) : Int :=
+  writesStateGas fork original (insertWrites words read) read
+
 /-- The storage after a block takes at most `max` requests from the head.
 
 When the queue empties, the head and the tail go back to 0.
@@ -241,6 +272,13 @@ def addValidator (verdict : ByteArray → Bool) (chainId : U256) (caller : Addre
         validatorLog caller pubkey pqData (zeros 2))
     else none
   else none
+
+/-- The five words that a call adds to the validator queue, for the input `input`.
+
+A registration of 2,394 bytes stores its sweep threshold, and a consolidation a zero one. -/
+def validatorRequestWords (caller : Address) (input : ByteArray) : List U256 :=
+  validatorWords caller (input.extract 0 48) (input.extract 48 128)
+    (if input.size = 2394 then input.extract 128 130 else zeros 2)
 
 /-- The 150-byte record of the validator request at the index `index` of the queue.
 
