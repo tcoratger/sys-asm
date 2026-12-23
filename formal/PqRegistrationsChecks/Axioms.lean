@@ -231,6 +231,54 @@ info: 'PqRegistrationsFv.Builder.noCode_builder' depends on axioms: [propext, Cl
 #print axioms PqRegistrationsFv.Builder.noCode_builder
 
 /--
+info: 'PqRegistrationsFv.Validator.add_safe_validator_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.add_safe_validator_meter
+
+/--
+info: 'PqRegistrationsFv.Validator.static_validator_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.static_validator_meter
+
+/--
+info: 'PqRegistrationsFv.Validator.noCode_validator_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.noCode_validator_meter
+
+/--
+info: 'PqRegistrationsFv.Validator.add_safe_validator_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.add_safe_validator_fork
+
+/--
+info: 'PqRegistrationsFv.Validator.static_validator_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.static_validator_fork
+
+/--
+info: 'PqRegistrationsFv.Validator.noCode_validator_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.noCode_validator_fork
+
+/--
+info: 'PqRegistrationsFv.Validator.add_safe_validator_xmss_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.add_safe_validator_xmss_meter
+
+/--
+info: 'PqRegistrationsFv.Validator.add_safe_validator_xmss_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.add_safe_validator_xmss_fork
+
+/--
 info: 'PqRegistrationsFv.decode_verifyCalldata' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
