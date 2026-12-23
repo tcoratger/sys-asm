@@ -755,6 +755,12 @@ info: 'PqRegistrationsFv.systemCallOutput_eq' depends on axioms: [propext, Quot.
 #print axioms PqRegistrationsFv.systemCallOutput_eq
 
 /--
+info: 'PqRegistrationsFv.takenRequests_empty' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.takenRequests_empty
+
+/--
 info: 'PqRegistrationsFv.afterSystemCall_reset' depends on axioms: [propext, Quot.sound]
 -/
 #guard_msgs in
@@ -773,10 +779,22 @@ info: 'PqRegistrationsFv.afterSystemCall_inhibits' depends on axioms: [propext, 
 #print axioms PqRegistrationsFv.afterSystemCall_inhibits
 
 /--
+info: 'PqRegistrationsFv.chunks_concatBytes' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.chunks_concatBytes
+
+/--
 info: 'PqRegistrationsFv.Contract.fifo' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Contract.fifo
+
+/--
+info: 'PqRegistrationsFv.Contract.outputs_chunks' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Contract.outputs_chunks
 
 /--
 info: 'PqRegistrationsFv.Contract.fifo_logs' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -789,6 +807,12 @@ info: 'PqRegistrationsFv.validatorRecord_ofNat' depends on axioms: [propext, Quo
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.validatorRecord_ofNat
+
+/--
+info: 'PqRegistrationsFv.size_validatorRecord' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.size_validatorRecord
 
 /--
 info: 'PqRegistrationsFv.queueOf_addValidator' depends on axioms: [propext, Quot.sound]
@@ -819,6 +843,12 @@ info: 'PqRegistrationsFv.builderRecord_ofNat' depends on axioms: [propext, Quot.
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.builderRecord_ofNat
+
+/--
+info: 'PqRegistrationsFv.size_builderRecord' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.size_builderRecord
 
 /--
 info: 'PqRegistrationsFv.queueOf_addBuilder' depends on axioms: [propext, Quot.sound]

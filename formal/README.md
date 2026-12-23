@@ -74,11 +74,16 @@ From Glamsterdam, the results under the state gas meter, or under the meter of t
   - A system call with input sets the inhibitor, and every add fails while it is set.
     The next system call with no input clears it.
   - Over any run of adds and system calls from an empty storage,
-    the bytes that the system calls returned, then the records still queued,
-    are the records of the accepted requests, in the order of their adds.
+    the requests that the system calls took, then those still queued,
+    are the accepted requests, in the order of their adds.
+    So no request is lost, repeated or reordered.
+  - Each system call returns the records of the requests it took, in order.
+    A record has 150 bytes (validator) or 108 bytes (builder),
+    so the output of a system call cuts back into its list of records.
   - Each record is the data that the add logged.
     The builder record is the log itself.
-    The validator record writes the last 2 bytes of the log, the sweep threshold, in reverse order.
+    The validator record writes the last 2 bytes of the log, the sweep threshold, in reverse order:
+    the EIP returns it little-endian, as SSZ does, and logs it big-endian, as the input has it.
 - **Deployment.**
   - The initcode returns the runtime code for 139 (validator) or 121 (builder) gas.
   - With value, it reverts for 20 gas.
