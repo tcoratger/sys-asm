@@ -22,3 +22,6 @@ public import PqRegistrationsFv.ProofOfPossessionAnyGas
 public import PqRegistrationsFv.Validator.Safe
 public import PqRegistrationsFv.Builder.Safe
 public import PqRegistrationsFv.Xmss
+public import PqRegistrationsFv.Live
+public import PqRegistrationsFv.Validator.Live
+public import PqRegistrationsFv.Builder.Live
