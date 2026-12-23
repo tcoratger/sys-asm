@@ -188,7 +188,9 @@ theorem log_atG {S : TransactionState} {ss : Substate} {g s : Nat} {t : U256} {b
     Nat.reduceAdd, Nat.reduceMul] at hat'
   exact ⟨after, hreach, _, _, rfl, hat'⟩
 
-/-- What the enqueue leaves when it stops: no output, the four words and the tail, and the log. -/
+/-- What the enqueue leaves when it stops: no output, the four words and the tail, and the log.
+
+It keeps the words of storage before the transaction. -/
 abbrev TailPost (S : TransactionState) (ss : Substate) (z : Evm fork Nat) : Prop :=
   message.isStatic = false ∧ z.error = none ∧ z.output = .empty ∧
     WritesStorage message.currentTarget
@@ -197,7 +199,8 @@ abbrev TailPost (S : TransactionState) (ss : Substate) (z : Evm fork Nat) : Prop
         bitwiseShl 64#256 (bitwiseShr 64#256 (loadWord message.calldata 64 32))]
         (storageOf S message.currentTarget)) S z.state ∧
     z.substate.logs = ss.logs.push
-      { address := message.currentTarget, topics := [], data := logBytes message }
+      { address := message.currentTarget, topics := [], data := logBytes message } ∧
+    z.state.getStorageOriginal = S.getStorageOriginal
 
 /-- The enqueue stores the four words, logs the request, moves the tail and stops.
 
@@ -214,19 +217,19 @@ theorem tailG {S : TransactionState} {ss : Substate} {memory : ByteArray} {g : N
   iterate 7 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   refine sstore_thenG (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by omega)
-    fun hstatic S1 hw1 hacc1 g1 ss1 hg1 hl1 => ?_
+    fun hstatic S1 hw1 ho1 hacc1 g1 ss1 hg1 hl1 => ?_
   iterate 5 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   refine sstore_thenG (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by omega)
-    fun _ S2 hw2 hacc2 g2 ss2 hg2 hl2 => ?_
+    fun _ S2 hw2 ho2 hacc2 g2 ss2 hg2 hl2 => ?_
   iterate 5 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   refine sstore_thenG (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by omega)
-    fun _ S3 hw3 hacc3 g3 ss3 hg3 hl3 => ?_
+    fun _ S3 hw3 ho3 hacc3 g3 ss3 hg3 hl3 => ?_
   iterate 9 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   refine sstore_thenG (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by omega)
-    fun _ S4 hw4 hacc4 g4 ss4 hg4 hl4 => ?_
+    fun _ S4 hw4 ho4 hacc4 g4 ss4 hg4 hl4 => ?_
   -- The log, from the memory of the check.
   refine Triple.seq (Triple.consequence (log_memoryG (message := message) (S := S4) (ss := ss4)
       (g := g4) (t := storageOf S message.currentTarget 3#256) (returnData := returnData)
@@ -239,12 +242,12 @@ theorem tailG {S : TransactionState} {ss : Substate} {memory : ByteArray} {g : N
   iterate 3 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   refine sstore_thenG (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by omega)
-    fun _ S5 hw5 hacc5 g5 ss6 hg5 hl6 => ?_
+    fun _ S5 hw5 ho5 hacc5 g5 ss6 hg5 hl6 => ?_
   show HoareG fork (At CODE message 302 _ _ _ _ _ _) _
   refine (stopG (code := CODE) (pc := 302) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) |> Triple.consequence) (fun _ h => h) ?_
   rintro evm ⟨hrun, -, herr, hout, -, hst, hss⟩
-  refine .inl ⟨hrun, hstatic, by simpa using herr, hout, ?_, ?_⟩
+  refine .inl ⟨hrun, hstatic, by simpa using herr, hout, ?_, ?_, ?_⟩
   · rw [hst]
     rw [funext hw1.1] at hw2
     rw [funext hw2.1] at hw3
@@ -260,6 +263,8 @@ theorem tailG {S : TransactionState} {ss : Substate} {memory : ByteArray} {g : N
     refine setSlot_congr (setSlot_congr (setSlot_congr (setSlot_congr
       (setSlot_congr rfl ?_ rfl) ?_ rfl) ?_ rfl) ?_ rfl) rfl ?_ <;> bv_omega
   · rw [hss, hl6, hl5, hl4, hl3, hl2, hl1, hl0]
+  · rw [hst, ho5, ho4, ho3, ho2, ho1]
+    rfl
 
 /-! ## The paths of a call, over steps monotone in gas -/
 
