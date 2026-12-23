@@ -1,97 +1,116 @@
 # Lean 4 proof of the EIP-8483 registration contracts
 
-This folder proves that the bytecode of the two EIP-8483 pre-registration contracts does what the EIP says.
-The proof covers the bytes in `bytecode/pq_validator_registrations/` and `bytecode/pq_builder_registrations/`: 547 and 477 runtime bytes, and their initcodes.
-So geas is not trusted.
+This folder proves that the two EIP-8483 pre-registration contracts do what the EIP says.
+The proofs read the bytes in `bytecode/`, so the assembler is not trusted.
+The validator runtime code has 547 bytes, and the builder runtime code has 477.
+The EIP is read at commit [`abd1963`][eip-8483] of its pull request.
 
-The result rests on:
+[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md
 
-- the Lean kernel, which checks every proof;
-- the EVM semantics and the program logic of [EthLib](https://github.com/ethereum/EthLib), pinned in `lakefile.lean`;
-- [`PqRegistrationsFv/Spec.lean`](PqRegistrationsFv/Spec.lean), which writes the EIP's text and pseudocode as Lean;
-- [`PqRegistrationsFv/Verifier.lean`](PqRegistrationsFv/Verifier.lean), the one assumption on the leanXMSS verifier at `0xF6CC…8483`.
+## What the proof trusts
 
-The EIP is read at commit [`abd1963`](https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md) of its pull request.
+- The Lean kernel, which checks every proof.
+- The EVM semantics and program logic of EthLib, pinned in `lakefile.lean`.
+- [`Spec.lean`](PqRegistrationsFv/Spec.lean), which writes the EIP in Lean.
+- The proof of the leanXMSS verifier from lean-xmss, pinned in `lakefile.lean`.
+- The code of the EIP-7997 factory, which the deployment theorems assume is in the state.
 
-## Files to review
+Some theorems take the answer of the verifier as a parameter.
+They assume that the verifier answers as [`Verifier.lean`](PqRegistrationsFv/Verifier.lean) says.
+The other theorems import the proof of the vendored verifier, and assume nothing of it.
+That proof shows that the verifier answers the leanXMSS verdict on the decoded calldata.
 
-- [`Spec.lean`](PqRegistrationsFv/Spec.lean): the constants, the queue, the records, the logs, the calldata of the check of the proof of possession, and the answer of a call.
-- [`Verifier.lean`](PqRegistrationsFv/Verifier.lean): what the verifier answers on a call of the contract.
-- `Validator/Add.lean`, `Builder/Add.lean`, `Validator/SystemCall.lean`, `Builder/SystemCall.lean`, `Constructor.lean` and `Bounded.lean`: the theorems.
+## What is proved
 
-The other files are the proof.
-[`PqRegistrationsChecks/Statements.lean`](PqRegistrationsChecks/Statements.lean) pins the statements and the definitions they use, so an edit to any of them fails the build.
-[`PqRegistrationsChecks/Axioms.lean`](PqRegistrationsChecks/Axioms.lean) pins their axioms: `propext`, `Classical.choice` and `Quot.sound` at most.
+Each result holds for both contracts, from Shapella to Glamsterdam.
+EthLib runs one gas counter before Glamsterdam, and the state gas meter of EIP-8037 from it.
+So the results under one counter describe real execution before Glamsterdam.
+From Glamsterdam, the results under the state gas meter, or under the meter of the fork, do.
 
-## Theorems
-
-Each theorem holds for both contracts, from Shapella on, with the rules of the forks EthLib holds (up to Glamsterdam).
-
-- `spec_add`: a call from an address other than the system address does what the EIP's add function does.
-  - A call the EIP accepts stores the request at the tail of the queue, logs its record, and returns nothing.
+- **Adding a request.** A call from any address but the system address does what the EIP says.
+  - A call that the EIP accepts stores the request at the tail of the queue and logs its record.
   - Every other call reverts with no output and leaves the state as it was.
-  - The validator contract accepts a registration (2,394 bytes) whose proof of possession the verifier accepts, and a consolidation (128 bytes).
-  - The builder contract accepts a registration (2,352 bytes) whose proof of possession the verifier accepts.
-  - Gas: at least `135500 * scale + 30000` (validator) or `113400 * scale + 4000` (builder), where the scale is EthLib's storage gas factor of the fork.
-- `pop_calldata_validator`, `pop_calldata_builder`: the contract calls the verifier with the ABI calldata of `verify(bytes,bytes,bytes)` on the key, the message of the EIP and the signature.
+  - The validator accepts a registration of 2,394 bytes and a consolidation of 128 bytes.
+  - The builder accepts a registration of 2,352 bytes.
+  - A registration needs a proof of possession that the verifier accepts.
+- **Proof of possession.** The contract calls the verifier with the ABI calldata of `verify`.
   The message is `keccak256(domain || chain id || first 88 bytes of input) || 0^8`.
-- `spec_systemCall`: a call from the system address does what the EIP's system call does.
+- **Safety.** A call that ends with no error is one that the EIP accepts, with its writes and log.
+  - It holds under any gas meter, and for any gas, static flag, depth and value.
+  - A call that ends with an error leaves the state as it was.
+  - A static call always fails.
+  - With no code at the verifier address, only a validator consolidation can succeed.
+- **Liveness.** With enough gas, a call never aborts.
+  - Enough gas is `135500 * scale + 30000` (validator) or `113400 * scale + 30000` (builder).
+  - The scale is the storage gas factor of the fork.
+  - Under the state gas meter, that bound is on the execution gas left, from any meter.
+  - The call ends with no error exactly when the EIP accepts, and reverts otherwise.
+  - A consolidation succeeds whatever the verifier address holds.
+- **State gas.** From Glamsterdam, a call that adds pays exactly the state gas of its writes.
+  - It holds for any gas and any meter that the call starts from.
+  - A write pays 97,920 when its slot is zero now and was zero before the transaction.
+  - A write that clears such a slot refills that state gas, and every other write pays none.
+  - So a call pays at most 6 times 97,920 (validator) or 5 times 97,920 (builder).
+  - A call that reverts pays no state gas, when its meter is one that enters a frame.
+- **System call.** A call from the system address does what the EIP says.
+  - It holds for the frame, and for the system call of a block.
   - With input, it sets the inhibitor and returns nothing.
-  - With no input, it returns the first 1,024 records, moves the head, resets an empty queue, and clears the inhibitor.
-- `systemCall_validator`, `systemCall_builder`: the same at the level of the block, through EthLib's system call, under the state gas meter of EIP-8037.
-- `add_stateGas_validator_meter`, `add_stateGas_builder_meter`: from Glamsterdam, under the state gas meter of EIP-8037, a call ends as `spec_add` says and uses exactly the state gas of its writes.
-  - Each write charges the state gas of a new slot (97,920) when the slot is zero now and was zero before the transaction, and the new word is not zero.
-  - It refills that state gas when it clears such a slot, and charges none otherwise.
-  - A call that reverts uses no state gas.
-- `stateGas_le_validator`, `stateGas_le_builder`: so a call that adds uses at most 6 × 97,920 (validator) or 5 × 97,920 (builder) of state gas, and only for slots that are zero now and were zero before the transaction.
-  The system call never clears the slots of the requests it takes, so after the queue empties, a call over nonzero words of earlier requests pays for slot 3 at most.
-- `queueBounded_afterSystemCall`, `queueBounded_addValidator`, `queueBounded_addBuilder`: every call keeps the head of the queue at or before its tail.
-  This discharges the hypothesis of the system call theorems from a zero storage.
-- `initcode_returns_code`, `initcode_reverts_of_value`: the initcode returns exactly the runtime code for 139 (validator) or 121 (builder) gas, and reverts on value for 20 gas.
-- `processCreateMessage_getAccountCode` before Glamsterdam, `processCreateMessage_getAccountCode_stateGas` from it: a creation that runs the initcode with no value deploys exactly the runtime code.
-  From Glamsterdam, under the state gas meter of EIP-8037, the meter pays exactly 247 (validator) or 211 (builder) execution gas and 836,910 or 729,810 state gas, the reservoir first.
-- `runFrame_initcode_reverts_stateGas`: under that meter, the initcode reverts on value for 20 gas and keeps its reservoir.
-- `runFrame_factory` before Glamsterdam, `runFrame_factory_stateGas` from it: a call to the factory of EIP-7997 with the salt and the initcode returns the EIP-8483 address, which then holds the runtime code.
-  From Glamsterdam, the meter at the end is exact, and the call uses the state gas of the new account (183,600, or none if the address holds a balance) and of the code.
+  - With no input, it returns at most 1,024 records and moves the head.
+  - It then resets an empty queue and clears the inhibitor.
+- **Queue bound.** Every call keeps the head of the queue at or before its tail.
+  So the hypothesis of the system call theorems holds from an empty storage.
+- **Deployment.**
+  - The initcode returns the runtime code for 139 (validator) or 121 (builder) gas.
+  - With value, it reverts for 20 gas.
+  - A creation that runs the initcode with no value deploys exactly the runtime code.
+  - From Glamsterdam, it pays 247 or 211 execution gas and 836,910 or 729,810 state gas.
+  - A creation with value reverts, and the state reads as before it.
+  - The EIP-7997 factory, called with the salt and the initcode, deploys at the EIP-8483 address.
+  - From Glamsterdam, that call pays the state gas of the new account and of the code, no more.
+  - The new account costs 183,600 state gas, or none if the address already holds a balance.
 
-## The verifier assumption
-
-`spec_add` assumes that the code at the verifier address answers as `Verifier.lean` says:
-
-- on the calldata the contract builds, with no value and at least 19,847 gas, it returns the word 1 when the verdict accepts and 0 otherwise;
-- it keeps the state and the substate, and uses at most 19,847 gas.
-
-The verdict is a parameter of every theorem, so the result holds for any scheme the verifier implements.
-For the vendored verifier, the verdict is: decode the calldata as lean-xmss does, then accept by the leanXMSS scheme.
-The proof of that verifier, `answers` in [ethereum/lean-xmss PR 64](https://github.com/ethereum/lean-xmss/pull/64), shows this answer for the same 780 bytes.
-
-No build checks the two together yet:
-
-- lean-xmss PR 64 pins EthLib `9a8d489`, and this folder pins `72c5557`, whose EVM differs;
-- the step from the calldata the contract builds to the decoder of lean-xmss is not written as a theorem.
+[`Statements.lean`](PqRegistrationsChecks/Statements.lean) pins every statement.
+It also pins the definitions of this folder that the statements use, except the bytecodes.
+The generator check below pins the bytecodes.
+So an edit to any of them fails the build.
+[`Axioms.lean`](PqRegistrationsChecks/Axioms.lean) checks the axioms of the theorems.
+They are `propext`, `Classical.choice` and `Quot.sound` at most.
 
 ## Limits
 
-- **Forks.** EthLib's last fork is Glamsterdam, so the theorems use its rules, not those of a later fork.
-- **Chain id.** EthLib holds the chain id as a 64-bit number, so the proof says nothing about a chain id of `2^64` or more.
-- **State gas meter.** `spec_add` uses EthLib's single gas counter; the state gas of a call that adds is proved under EIP-8037 only with the gas that `spec_add` asks for, not for a call with less gas that still succeeds.
-- **Message level.** `spec_add` is a statement about the frame of the call, not about a whole transaction.
-- **Excluded calls.** `spec_add` assumes a non-static call, code at the verifier address, no precompile there, a depth below 1,024 and enough gas.
-  The EIP makes the excluded cases revert; the proof does not cover them.
-- **Gas used.** On success, `spec_add` fixes the storage, the output and the logs, not the gas left, the accessed addresses or the refunds.
-- **Deployment.** From Shapella on, the proof covers a call to the factory of EIP-7997 and the deposit of the code: under one counter before Glamsterdam, under the state gas meter of EIP-8037 from it.
-  It assumes the frame runs the code of the factory; it does not cover the transaction that sends the call.
-- **Words.** The EIP computes slots with unbounded integers and the code with 256-bit words.
+- **Forks.** Glamsterdam is the last fork of EthLib, so no later fork is covered.
+- **Chain id.** EthLib holds the chain id as a 64-bit number.
+  So a chain id of `2^64` or more is not covered.
+- **Precompiles.** The add theorems assume that no precompile answers at the verifier address.
+  A real block maps each address to itself, and no fork has a precompile there.
+  A theorem proves that the assumption holds for such a block.
+- **Gas for liveness.** From Glamsterdam, the scale is 5.
+  So liveness asks `135500 * 5 + 30000 = 707500` (validator) of execution gas left.
+  It asks `113400 * 5 + 30000 = 597000` (builder), whatever the reservoir holds.
+  No bound split between execution gas and state gas is proved.
+- **Calls that liveness excludes.** Liveness assumes a call that is not static.
+  It also assumes an existing contract account and a depth below 1,024.
+  A call with value must move its ether.
+- **Creation with value.** Its revert is proved when the transfer of the ether succeeds.
+- **Meter of a revert.** A reverted call pays no state gas when its meter enters a frame.
+  Such a meter has drawn no state gas from the gas left, and its reservoir is its baseline.
+  That holds at the start of every frame, and after the commit of EIP-7702 authorizations.
+- **Transactions.** The theorems are about a message or a frame, not a whole transaction.
+- **Gas left.** On success, the add theorems fix the storage, the output and the logs.
+  They do not fix the gas left, the accessed addresses or the refunds.
+- **Output of a failure.** With any gas, the output of a call that fails is not fixed.
+  With enough gas, a call that fails reverts with no output.
+- **Words.** The EIP computes slots with unbounded integers, and the code with 256-bit words.
   They agree while the queue holds fewer than about `2^254` requests.
 
 ## Check
 
 ```sh
-python3 tools/generate-code.py --check   # Code.lean and Layout.lean match bytecode/ and src/
-lake exe cache get                       # Mathlib's prebuilt files
+python3 tools/generate-code.py --check
+lake exe cache get
 lake build --wfail PqRegistrationsFv Checks
 ```
 
-`tools/generate-code.py` writes `PqRegistrationsFv/Code.lean` from the hex files of `bytecode/`.
-It also writes `PqRegistrationsFv/Layout.lean`, the offsets of the labels of `src/*/main.eas` that the proofs name.
+The first command checks that `Code.lean` and `Layout.lean` match `bytecode/` and `src/`.
+The second fetches the prebuilt files of Mathlib.
 The CI workflow `formal.yml` runs these three commands.
