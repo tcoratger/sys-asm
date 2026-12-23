@@ -409,3 +409,81 @@ info: 'PqRegistrationsFv.Validator.consolidation_live' depends on axioms: [prope
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Validator.consolidation_live
+
+/--
+info: 'PqRegistrationsFv.meets_verifiesMeter_xmss' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.meets_verifiesMeter_xmss
+
+/--
+info: 'PqRegistrationsFv.Validator.spec_add_xmss_live_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.spec_add_xmss_live_meter
+
+/--
+info: 'PqRegistrationsFv.Builder.spec_add_xmss_live_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.spec_add_xmss_live_meter
+
+/--
+info: 'PqRegistrationsFv.Validator.add_live_validator_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.add_live_validator_meter
+
+/--
+info: 'PqRegistrationsFv.Builder.add_live_builder_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.add_live_builder_meter
+
+/--
+info: 'PqRegistrationsFv.Validator.ok_iff_accepts_validator_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.ok_iff_accepts_validator_meter
+
+/--
+info: 'PqRegistrationsFv.Builder.ok_iff_accepts_builder_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.ok_iff_accepts_builder_meter
+
+/--
+info: 'PqRegistrationsFv.Validator.consolidation_live_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.consolidation_live_meter
+
+/--
+info: 'PqRegistrationsFv.Validator.add_live_validator_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.add_live_validator_fork
+
+/--
+info: 'PqRegistrationsFv.Builder.add_live_builder_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.add_live_builder_fork
+
+/--
+info: 'PqRegistrationsFv.Validator.ok_iff_accepts_validator_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.ok_iff_accepts_validator_fork
+
+/--
+info: 'PqRegistrationsFv.Builder.ok_iff_accepts_builder_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.ok_iff_accepts_builder_fork
+
+/--
+info: 'PqRegistrationsFv.Validator.consolidation_live_fork' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.consolidation_live_fork

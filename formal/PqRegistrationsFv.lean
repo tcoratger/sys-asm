@@ -29,3 +29,6 @@ public import PqRegistrationsFv.Xmss
 public import PqRegistrationsFv.Live
 public import PqRegistrationsFv.Validator.Live
 public import PqRegistrationsFv.Builder.Live
+public import PqRegistrationsFv.LiveMeter
+public import PqRegistrationsFv.Validator.LiveMeter
+public import PqRegistrationsFv.Builder.LiveMeter
