@@ -3,6 +3,7 @@ module
 public import PqRegistrationsFv.Deploy
 public import PqRegistrationsFv.CtorExact
 import EthLib.Execution.Proofs.Evm.Call.StorageInvariant
+public import EthLib.Execution.Proofs.Transactions.Failed
 
 /-!
 # The deployment of the two registration contracts from Glamsterdam
@@ -11,6 +12,7 @@ import EthLib.Execution.Proofs.Evm.Call.StorageInvariant
 - A creation that runs either initcode with no value deploys the runtime code, with exact gas.
 - The initcode pays execution gas, then the deposit pays 6 gas a word and 1530 state gas a byte.
 - With value, the initcode reverts and keeps the meter it started with, less 20 gas.
+- So a creation with value moves it, then reverts and reads as the state before it.
 -/
 
 @[expose] public section
@@ -179,6 +181,82 @@ theorem processCreateMessage_ctor (hglam : .glamsterdam ≤ fork) {initcode runt
   · rw [hended]
     simp only [chargedMeter, StateGasMeter.holding, StateGasMeter.start, hg, hout, Nat.sub_sub]
 
+/-! ## A creation whose frame reverts -/
+
+/-- **A creation whose frame reverts ends with that revert.**
+
+From Paris, a creation from no code address whose frame reverts, with the gas `g`, ends so.
+That holds for any lawful meter, from any state and substate where the frame starts.
+A creation with value moves it before its frame, as the caller checked the balance.
+The creation then reverts with no output, reads as the state before it, and rolls `g` back. -/
+theorem processCreateMessage_of_revert {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    (hfork : .paris ≤ fork) {message : Message fork} {state : TransactionState}
+    {substate : Substate} (hcodeAddress : message.codeAddress = none)
+    -- A creation with value moves it from its caller, which checked its balance first.
+    (hmove : ∀ prepared, prepareCreation fork state message.currentTarget = .ok prepared →
+      message.shouldTransferValue = true → message.value ≠ 0 →
+      ∃ moved, prepared.moveEther fork message.caller message.currentTarget message.value =
+        .ok moved)
+    -- From any state and substate, the frame of the creation reverts with no output and `g`.
+    {g : Meter}
+    (hrevert : ∀ S ss, ∃ stopped, runFrame (step fork) (step_decreases fork) message.gas
+        (processRunner fork message.gas)
+        (startFrame message S ss (GasMeter.start message.gas message.reservoir))
+        (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) = .ok stopped ∧
+      stopped.error = some .revert ∧ stopped.output = .empty ∧ stopped.gas = g) :
+    ∃ ended, processCreateMessage (Meter := Meter) fork message state substate = .ok ended ∧
+      ended.val.error = some .revert ∧ ended.val.output = .empty ∧
+      ended.val.gas = GasMeter.rollback g ∧ TransactionState.ReadsAs ended.val.state state := by
+  have hparis : ¬fork < .paris := Nat.not_lt.mpr hfork
+  obtain ⟨prepared, hprep⟩ := prepareCreation_isOk (fork := fork) state message.currentTarget
+  have hstart : startState fork message prepared = prepared := by
+    simp only [startState, hparis, ite_false]
+  have noPrecompile : precompileAddress fork message = none := by
+    simp only [precompileAddress, hcodeAddress, Option.bind_none]
+  -- The message runs the frame, after the move of the value if any, and rolls it back.
+  obtain ⟨stopped, hmap, herr, hout, hg⟩ : ∃ stopped : Evm fork Meter,
+      (processMessage (Meter := Meter) fork message prepared substate).map Subtype.val =
+        .ok (rollbackOnError prepared stopped) ∧
+      stopped.error = some .revert ∧ stopped.output = .empty ∧ stopped.gas = g := by
+    by_cases transfers : message.shouldTransferValue = true ∧ message.value ≠ 0
+    · obtain ⟨moved, hm⟩ := hmove prepared hprep transfers.1 transfers.2
+      obtain ⟨stopped, hrun, herr, hout, hg⟩ := hrevert moved
+        { substate with
+          logs := pushTransferLog fork substate.logs message.caller message.currentTarget
+            message.value
+          simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs message.caller
+            message.currentTarget message.value message.isCallCode }
+      exact ⟨stopped, processMessage_map_val_value transfers (by rw [hstart]; exact hm)
+        noPrecompile hrun, herr, hout, hg⟩
+    · obtain ⟨stopped, hrun, herr, hout, hg⟩ := hrevert (startState fork message prepared) substate
+      exact ⟨stopped, processMessage_map_val transfers noPrecompile hrun, herr, hout, hg⟩
+  obtain ⟨ran, hran, hval⟩ : ∃ ran,
+      processMessage (Meter := Meter) fork message prepared substate = .ok ran ∧
+        ran.val = rollbackOnError prepared stopped := by
+    revert hmap
+    cases processMessage (Meter := Meter) fork message prepared substate with
+    | error e => intro h; cases h
+    | ok ran => intro h; exact ⟨ran, rfl, Except.ok.inj h⟩
+  -- The rollback keeps the revert, the output, and rolls the meter back.
+  have hsome : stopped.error.isSome = true := by rw [herr]; rfl
+  have hrerr : ran.val.error = some .revert := by
+    rw [hval]; simp only [rollbackOnError, hsome, ite_true]; exact herr
+  -- A deposit after an error puts back the state before the creation.
+  have hdep : depositCode fork state ran.val =
+      .ok { ran.val with state := ran.val.state.restoreTxState state } := by
+    simp only [depositCode, hrerr, Option.isSome_some, ite_true]
+  have hpcm : processCreateMessage (Meter := Meter) fork message state substate =
+      .ok ⟨_, Nat.le_trans (gasHeld_depositCode_le hdep) ran.property⟩ :=
+    processCreateMessage_eq_ok_iff.mpr ⟨prepared, ran, hprep, hran, hdep⟩
+  -- A creation that fails reads as the state before it.
+  have hreads := EthLib.Execution.Transactions.processCreateMessage_reads_of_error hpcm
+    (show ran.val.error.isSome = true by rw [hrerr]; rfl)
+  refine ⟨_, hpcm, hrerr, ?_, ?_, hreads⟩
+  · show ran.val.output = .empty
+    rw [hval]; simp only [rollbackOnError, hsome, ite_true]; exact hout
+  · show ran.val.gas = GasMeter.rollback g
+    rw [hval]; simp only [rollbackOnError, herr, Option.isSome_some, ite_true, hg]
+
 namespace Validator
 
 /-- The execution gas of a creation from Glamsterdam: 139 for the initcode, then 108 for the hash
@@ -288,6 +366,69 @@ theorem runFrame_initcode_reverts_stateGas (hfork : .shapella ≤ fork) {message
     runFrame_ctor hfork ctor hcode (initcode_reverts_of_value hfork hv hgas) within
   refine ⟨_, hrun, hr, herr, hout, ?_, hs, hss⟩
   simp only [Evm.onMeter, gas_withStateGas, StateGasMeter.holding, StateGasMeter.start, hg]
+
+/-- **A creation of the validator contract with value reverts, under one counter.**
+
+From Shapella, a creation that runs the initcode with value and 20 gas or more reverts.
+The value moves first, as the caller checked the balance.
+The creation ends with no output, reads as the state before it, and has 20 gas less. -/
+theorem processCreateMessage_reverts_of_value (hfork : .shapella ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    -- The creation runs the initcode, from no code address, with value and 20 gas or more.
+    (hcode : message.code = INITCODE) (hcodeAddress : message.codeAddress = none)
+    (hv : message.value ≠ 0) (hgas : 20 ≤ message.gas)
+    -- A creation with value moves it from its caller, which checked its balance first.
+    (hmove : ∀ prepared, prepareCreation fork state message.currentTarget = .ok prepared →
+      message.shouldTransferValue = true →
+      ∃ moved, prepared.moveEther fork message.caller message.currentTarget message.value =
+        .ok moved) :
+    ∃ ended, processCreateMessage (Meter := Nat) fork message state substate = .ok ended ∧
+      ended.val.error = some .revert ∧ ended.val.output = .empty ∧
+      ended.val.gas = message.gas - 20 ∧ TransactionState.ReadsAs ended.val.state state :=
+  processCreateMessage_of_revert (Nat.le_trans (by decide) hfork) hcodeAddress
+    (fun prepared hp ht _ => hmove prepared hp ht) fun S ss => by
+      obtain ⟨stopped, hrun, -, herr, hout, hg, -, -⟩ :=
+        (initcode_reverts_of_value hfork hv (gas := message.gas) (state := S) (substate := ss)
+          (returnData := .empty) hgas).runFrame
+          (runChild := processRunner fork message.gas) (at_startFrame hcode _ _) (Nat.le_refl _)
+      exact ⟨stopped, hrun, herr, hout, hg⟩
+
+/-- **A creation of the validator contract with value reverts, under the state gas meter.**
+
+From Shapella, a creation that runs the initcode with value and 20 gas or more reverts.
+The value moves first, as the caller checked the balance.
+The creation ends with no output, reads as the state before it, and keeps its reservoir.
+It pays 20 execution gas and no state gas. -/
+theorem processCreateMessage_reverts_of_value_stateGas (hfork : .shapella ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    -- The creation runs the initcode, from no code address, with value and 20 gas or more.
+    (hcode : message.code = INITCODE) (hcodeAddress : message.codeAddress = none)
+    (hv : message.value ≠ 0) (hgas : 20 ≤ message.gas)
+    -- A creation with value moves it from its caller, which checked its balance first.
+    (hmove : ∀ prepared, prepareCreation fork state message.currentTarget = .ok prepared →
+      message.shouldTransferValue = true →
+      ∃ moved, prepared.moveEther fork message.caller message.currentTarget message.value =
+        .ok moved) :
+    ∃ ended, processCreateMessage (Meter := StateGasMeter) fork message state substate =
+        .ok ended ∧
+      ended.val.error = some .revert ∧ ended.val.output = .empty ∧
+      ended.val.gas = StateGasMeter.start (message.gas - 20) message.reservoir ∧
+      ended.val.gas.stateGasUsed = 0 ∧ TransactionState.ReadsAs ended.val.state state := by
+  obtain ⟨ended, hpcm, herr, hout, hg, hreads⟩ :=
+    processCreateMessage_of_revert (Nat.le_trans (by decide) hfork) hcodeAddress
+      (fun prepared hp ht _ => hmove prepared hp ht) fun S ss => by
+        obtain ⟨stopped, hrun, -, herr, hout, hg, -, -⟩ :=
+          runFrame_initcode_reverts_stateGas hfork (state := S) (substate := ss)
+            (runChild := processRunner fork message.gas) hcode hv hgas
+            (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _))
+        exact ⟨stopped, hrun, herr, hout, hg⟩
+  -- A rollback of the meter of a message start gives it back.
+  have hstart : GasMeter.rollback (StateGasMeter.start (message.gas - 20) message.reservoir) =
+      StateGasMeter.start (message.gas - 20) message.reservoir := rfl
+  rw [hstart] at hg
+  exact ⟨ended, hpcm, herr, hout, hg, by
+    rw [hg]; simp [StateGasMeter.stateGasUsed, StateGasMeter.start],
+    hreads⟩
 
 end Validator
 
@@ -400,6 +541,69 @@ theorem runFrame_initcode_reverts_stateGas (hfork : .shapella ≤ fork) {message
     runFrame_ctor hfork ctor hcode (initcode_reverts_of_value hfork hv hgas) within
   refine ⟨_, hrun, hr, herr, hout, ?_, hs, hss⟩
   simp only [Evm.onMeter, gas_withStateGas, StateGasMeter.holding, StateGasMeter.start, hg]
+
+/-- **A creation of the builder contract with value reverts, under one counter.**
+
+From Shapella, a creation that runs the initcode with value and 20 gas or more reverts.
+The value moves first, as the caller checked the balance.
+The creation ends with no output, reads as the state before it, and has 20 gas less. -/
+theorem processCreateMessage_reverts_of_value (hfork : .shapella ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    -- The creation runs the initcode, from no code address, with value and 20 gas or more.
+    (hcode : message.code = INITCODE) (hcodeAddress : message.codeAddress = none)
+    (hv : message.value ≠ 0) (hgas : 20 ≤ message.gas)
+    -- A creation with value moves it from its caller, which checked its balance first.
+    (hmove : ∀ prepared, prepareCreation fork state message.currentTarget = .ok prepared →
+      message.shouldTransferValue = true →
+      ∃ moved, prepared.moveEther fork message.caller message.currentTarget message.value =
+        .ok moved) :
+    ∃ ended, processCreateMessage (Meter := Nat) fork message state substate = .ok ended ∧
+      ended.val.error = some .revert ∧ ended.val.output = .empty ∧
+      ended.val.gas = message.gas - 20 ∧ TransactionState.ReadsAs ended.val.state state :=
+  processCreateMessage_of_revert (Nat.le_trans (by decide) hfork) hcodeAddress
+    (fun prepared hp ht _ => hmove prepared hp ht) fun S ss => by
+      obtain ⟨stopped, hrun, -, herr, hout, hg, -, -⟩ :=
+        (initcode_reverts_of_value hfork hv (gas := message.gas) (state := S) (substate := ss)
+          (returnData := .empty) hgas).runFrame
+          (runChild := processRunner fork message.gas) (at_startFrame hcode _ _) (Nat.le_refl _)
+      exact ⟨stopped, hrun, herr, hout, hg⟩
+
+/-- **A creation of the builder contract with value reverts, under the state gas meter.**
+
+From Shapella, a creation that runs the initcode with value and 20 gas or more reverts.
+The value moves first, as the caller checked the balance.
+The creation ends with no output, reads as the state before it, and keeps its reservoir.
+It pays 20 execution gas and no state gas. -/
+theorem processCreateMessage_reverts_of_value_stateGas (hfork : .shapella ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    -- The creation runs the initcode, from no code address, with value and 20 gas or more.
+    (hcode : message.code = INITCODE) (hcodeAddress : message.codeAddress = none)
+    (hv : message.value ≠ 0) (hgas : 20 ≤ message.gas)
+    -- A creation with value moves it from its caller, which checked its balance first.
+    (hmove : ∀ prepared, prepareCreation fork state message.currentTarget = .ok prepared →
+      message.shouldTransferValue = true →
+      ∃ moved, prepared.moveEther fork message.caller message.currentTarget message.value =
+        .ok moved) :
+    ∃ ended, processCreateMessage (Meter := StateGasMeter) fork message state substate =
+        .ok ended ∧
+      ended.val.error = some .revert ∧ ended.val.output = .empty ∧
+      ended.val.gas = StateGasMeter.start (message.gas - 20) message.reservoir ∧
+      ended.val.gas.stateGasUsed = 0 ∧ TransactionState.ReadsAs ended.val.state state := by
+  obtain ⟨ended, hpcm, herr, hout, hg, hreads⟩ :=
+    processCreateMessage_of_revert (Nat.le_trans (by decide) hfork) hcodeAddress
+      (fun prepared hp ht _ => hmove prepared hp ht) fun S ss => by
+        obtain ⟨stopped, hrun, -, herr, hout, hg, -, -⟩ :=
+          runFrame_initcode_reverts_stateGas hfork (state := S) (substate := ss)
+            (runChild := processRunner fork message.gas) hcode hv hgas
+            (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _))
+        exact ⟨stopped, hrun, herr, hout, hg⟩
+  -- A rollback of the meter of a message start gives it back.
+  have hstart : GasMeter.rollback (StateGasMeter.start (message.gas - 20) message.reservoir) =
+      StateGasMeter.start (message.gas - 20) message.reservoir := rfl
+  rw [hstart] at hg
+  exact ⟨ended, hpcm, herr, hout, hg, by
+    rw [hg]; simp [StateGasMeter.stateGasUsed, StateGasMeter.start],
+    hreads⟩
 
 end Builder
 

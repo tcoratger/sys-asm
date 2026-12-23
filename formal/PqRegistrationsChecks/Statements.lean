@@ -2120,6 +2120,232 @@ info: @PqRegistrationsFv.Builder.stateGas_le_safe_builder : ∀ {fork : EthLib.B
 #check @PqRegistrationsFv.Builder.stateGas_le_safe_builder
 
 /--
+info: @PqRegistrationsFv.Validator.processCreateMessage_reverts_of_value : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.shapella ≤ fork →
+    ∀ {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+      {substate : EthLib.Execution.Evm.Substate},
+      message.code = PqRegistrationsFv.Validator.INITCODE →
+        message.codeAddress = none →
+          message.value ≠ 0 →
+            20 ≤ message.gas →
+              (∀ (prepared : EthLib.Execution.State.TransactionState),
+                  EthLib.Execution.Evm.prepareCreation fork state message.currentTarget = Except.ok prepared →
+                    message.shouldTransferValue = true →
+                      ∃ moved,
+                        EthLib.Execution.State.TransactionState.moveEther fork prepared message.caller
+                            message.currentTarget message.value =
+                          Except.ok moved) →
+                ∃ ended,
+                  EthLib.Execution.Evm.processCreateMessage fork message state substate
+                        (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                      Except.ok ended ∧
+                    (↑ended).error = some EthLib.Execution.Evm.EvmError.revert ∧
+                      (↑ended).output = ByteArray.empty ∧ (↑ended).gas = message.gas - 20 ∧ (↑ended).state.ReadsAs state
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.processCreateMessage_reverts_of_value
+
+/--
+info: @PqRegistrationsFv.Builder.processCreateMessage_reverts_of_value : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.shapella ≤ fork →
+    ∀ {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+      {substate : EthLib.Execution.Evm.Substate},
+      message.code = PqRegistrationsFv.Builder.INITCODE →
+        message.codeAddress = none →
+          message.value ≠ 0 →
+            20 ≤ message.gas →
+              (∀ (prepared : EthLib.Execution.State.TransactionState),
+                  EthLib.Execution.Evm.prepareCreation fork state message.currentTarget = Except.ok prepared →
+                    message.shouldTransferValue = true →
+                      ∃ moved,
+                        EthLib.Execution.State.TransactionState.moveEther fork prepared message.caller
+                            message.currentTarget message.value =
+                          Except.ok moved) →
+                ∃ ended,
+                  EthLib.Execution.Evm.processCreateMessage fork message state substate
+                        (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                      Except.ok ended ∧
+                    (↑ended).error = some EthLib.Execution.Evm.EvmError.revert ∧
+                      (↑ended).output = ByteArray.empty ∧ (↑ended).gas = message.gas - 20 ∧ (↑ended).state.ReadsAs state
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.processCreateMessage_reverts_of_value
+
+/--
+info: @PqRegistrationsFv.Validator.processCreateMessage_reverts_of_value_stateGas : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.shapella ≤ fork →
+    ∀ {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+      {substate : EthLib.Execution.Evm.Substate},
+      message.code = PqRegistrationsFv.Validator.INITCODE →
+        message.codeAddress = none →
+          message.value ≠ 0 →
+            20 ≤ message.gas →
+              (∀ (prepared : EthLib.Execution.State.TransactionState),
+                  EthLib.Execution.Evm.prepareCreation fork state message.currentTarget = Except.ok prepared →
+                    message.shouldTransferValue = true →
+                      ∃ moved,
+                        EthLib.Execution.State.TransactionState.moveEther fork prepared message.caller
+                            message.currentTarget message.value =
+                          Except.ok moved) →
+                ∃ ended,
+                  EthLib.Execution.Evm.processCreateMessage fork message state substate
+                        (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                      Except.ok ended ∧
+                    (↑ended).error = some EthLib.Execution.Evm.EvmError.revert ∧
+                      (↑ended).output = ByteArray.empty ∧
+                        (↑ended).gas = EthLib.Execution.Evm.StateGasMeter.start (message.gas - 20) message.reservoir ∧
+                          (↑ended).gas.stateGasUsed = 0 ∧ (↑ended).state.ReadsAs state
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.processCreateMessage_reverts_of_value_stateGas
+
+/--
+info: @PqRegistrationsFv.Builder.processCreateMessage_reverts_of_value_stateGas : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.shapella ≤ fork →
+    ∀ {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+      {substate : EthLib.Execution.Evm.Substate},
+      message.code = PqRegistrationsFv.Builder.INITCODE →
+        message.codeAddress = none →
+          message.value ≠ 0 →
+            20 ≤ message.gas →
+              (∀ (prepared : EthLib.Execution.State.TransactionState),
+                  EthLib.Execution.Evm.prepareCreation fork state message.currentTarget = Except.ok prepared →
+                    message.shouldTransferValue = true →
+                      ∃ moved,
+                        EthLib.Execution.State.TransactionState.moveEther fork prepared message.caller
+                            message.currentTarget message.value =
+                          Except.ok moved) →
+                ∃ ended,
+                  EthLib.Execution.Evm.processCreateMessage fork message state substate
+                        (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ⋯ =
+                      Except.ok ended ∧
+                    (↑ended).error = some EthLib.Execution.Evm.EvmError.revert ∧
+                      (↑ended).output = ByteArray.empty ∧
+                        (↑ended).gas = EthLib.Execution.Evm.StateGasMeter.start (message.gas - 20) message.reservoir ∧
+                          (↑ended).gas.stateGasUsed = 0 ∧ (↑ended).state.ReadsAs state
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.processCreateMessage_reverts_of_value_stateGas
+
+/--
+info: @PqRegistrationsFv.Validator.runFrame_factory_stateGas_of_meter : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.glamsterdam ≤ fork →
+    ∀ {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+      {substate : EthLib.Execution.Evm.Substate} {returnData : ByteArray} {meter : EthLib.Execution.Evm.StateGasMeter},
+      message.currentTarget = EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS →
+        message.calldata =
+            EthLib.Execution.Evm.wordBytes PqRegistrationsFv.Validator.SALT ++ PqRegistrationsFv.Validator.INITCODE →
+          message.isStatic = false →
+            message.value = 0 →
+              (state.getAccount EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS).nonce ≠
+                  EthLib.Execution.State.MAX_NONCE →
+                message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                  state.accountDeployable PqRegistrationsFv.VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = true →
+                    PqRegistrationsFv.Validator.FACTORY_EXEC_GAS +
+                            (PqRegistrationsFv.Validator.newAccountGas state +
+                                PqRegistrationsFv.Validator.DEPLOY_STATE_GAS -
+                              meter.reservoir) +
+                          64 * 44 ≤
+                        meter.gasLeft →
+                      64 *
+                            (PqRegistrationsFv.Validator.FACTORY_EXEC_GAS +
+                                PqRegistrationsFv.Validator.DEPLOY_EXEC_GAS +
+                              (PqRegistrationsFv.Validator.newAccountGas state +
+                                  PqRegistrationsFv.Validator.DEPLOY_STATE_GAS -
+                                meter.reservoir)) ≤
+                          63 * meter.gasLeft →
+                        ∀ {bound : ℕ} {evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter},
+                          EthLib.Execution.Evm.Logic.At EthLib.Execution.Evm.DeterministicFactory.runtimeCode message 0
+                              [] ByteArray.empty meter.gasLeft state substate returnData
+                              (EthLib.Execution.Evm.Logic.asCounter evm meter.gasLeft) →
+                            evm.gas = meter →
+                              ∀ (within : EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ bound),
+                                ∃ stopped,
+                                  EthLib.Execution.Evm.runFrame (EthLib.Execution.Evm.step fork) ⋯ bound
+                                        (EthLib.Execution.Evm.processRunner fork bound) evm within =
+                                      Except.ok stopped ∧
+                                    stopped.running = false ∧
+                                      stopped.error = none ∧
+                                        stopped.output =
+                                            {
+                                              data :=
+                                                PqRegistrationsFv.VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS.toArray } ∧
+                                          stopped.gas =
+                                              PqRegistrationsFv.factoryMeter meter
+                                                PqRegistrationsFv.Validator.FACTORY_EXEC_GAS
+                                                (PqRegistrationsFv.Validator.newAccountGas state)
+                                                PqRegistrationsFv.Validator.DEPLOY_EXEC_GAS
+                                                PqRegistrationsFv.Validator.DEPLOY_STATE_GAS 44 ∧
+                                            stopped.gas.stateGasUsed =
+                                                meter.stateGasUsed +
+                                                    ↑(PqRegistrationsFv.Validator.newAccountGas state) +
+                                                  ↑PqRegistrationsFv.Validator.DEPLOY_STATE_GAS ∧
+                                              stopped.state.getAccountCode
+                                                  PqRegistrationsFv.VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
+                                                Except.ok PqRegistrationsFv.Validator.CODE
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.runFrame_factory_stateGas_of_meter
+
+/--
+info: @PqRegistrationsFv.Builder.runFrame_factory_stateGas_of_meter : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.glamsterdam ≤ fork →
+    ∀ {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+      {substate : EthLib.Execution.Evm.Substate} {returnData : ByteArray} {meter : EthLib.Execution.Evm.StateGasMeter},
+      message.currentTarget = EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS →
+        message.calldata =
+            EthLib.Execution.Evm.wordBytes PqRegistrationsFv.Builder.SALT ++ PqRegistrationsFv.Builder.INITCODE →
+          message.isStatic = false →
+            message.value = 0 →
+              (state.getAccount EthLib.Execution.Evm.DeterministicFactory.FACTORY_ADDRESS).nonce ≠
+                  EthLib.Execution.State.MAX_NONCE →
+                message.depth + 1 ≤ EthLib.Execution.Evm.STACK_DEPTH_LIMIT →
+                  state.accountDeployable PqRegistrationsFv.BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = true →
+                    PqRegistrationsFv.Builder.FACTORY_EXEC_GAS +
+                            (PqRegistrationsFv.Builder.newAccountGas state +
+                                PqRegistrationsFv.Builder.DEPLOY_STATE_GAS -
+                              meter.reservoir) +
+                          64 * 44 ≤
+                        meter.gasLeft →
+                      64 *
+                            (PqRegistrationsFv.Builder.FACTORY_EXEC_GAS + PqRegistrationsFv.Builder.DEPLOY_EXEC_GAS +
+                              (PqRegistrationsFv.Builder.newAccountGas state +
+                                  PqRegistrationsFv.Builder.DEPLOY_STATE_GAS -
+                                meter.reservoir)) ≤
+                          63 * meter.gasLeft →
+                        ∀ {bound : ℕ} {evm : EthLib.Execution.Evm.Evm fork EthLib.Execution.Evm.StateGasMeter},
+                          EthLib.Execution.Evm.Logic.At EthLib.Execution.Evm.DeterministicFactory.runtimeCode message 0
+                              [] ByteArray.empty meter.gasLeft state substate returnData
+                              (EthLib.Execution.Evm.Logic.asCounter evm meter.gasLeft) →
+                            evm.gas = meter →
+                              ∀ (within : EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ bound),
+                                ∃ stopped,
+                                  EthLib.Execution.Evm.runFrame (EthLib.Execution.Evm.step fork) ⋯ bound
+                                        (EthLib.Execution.Evm.processRunner fork bound) evm within =
+                                      Except.ok stopped ∧
+                                    stopped.running = false ∧
+                                      stopped.error = none ∧
+                                        stopped.output =
+                                            {
+                                              data :=
+                                                PqRegistrationsFv.BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS.toArray } ∧
+                                          stopped.gas =
+                                              PqRegistrationsFv.factoryMeter meter
+                                                PqRegistrationsFv.Builder.FACTORY_EXEC_GAS
+                                                (PqRegistrationsFv.Builder.newAccountGas state)
+                                                PqRegistrationsFv.Builder.DEPLOY_EXEC_GAS
+                                                PqRegistrationsFv.Builder.DEPLOY_STATE_GAS 44 ∧
+                                            stopped.gas.stateGasUsed =
+                                                meter.stateGasUsed + ↑(PqRegistrationsFv.Builder.newAccountGas state) +
+                                                  ↑PqRegistrationsFv.Builder.DEPLOY_STATE_GAS ∧
+                                              stopped.state.getAccountCode
+                                                  PqRegistrationsFv.BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
+                                                Except.ok PqRegistrationsFv.Builder.CODE
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.runFrame_factory_stateGas_of_meter
+
+/--
 info: PqRegistrationsFv.writesStateGas.eq_1 : ∀ (fork : EthLib.Base.Fork) (original x : EthLib.Base.U256 → EthLib.Base.U256),
   PqRegistrationsFv.writesStateGas fork original [] x = 0
 -/

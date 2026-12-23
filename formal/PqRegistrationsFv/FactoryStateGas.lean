@@ -8,6 +8,7 @@ public import PqRegistrationsFv.DeployStateGas
 - A call to the factory of EIP-7997 with the salt and either initcode deploys the runtime code.
 - It returns the EIP-8483 address, and the meter at its end is exact.
 - The new account costs 183600 state gas, or none if the address already holds a balance.
+- Closed bounds on the gas left and the reservoir at the start suffice for that run.
 -/
 
 @[expose] public section
@@ -193,6 +194,57 @@ theorem runFrame_factory_stateGas (hglam : .glamsterdam ≤ fork)
   exact ⟨stopped, hrun, hr, herr, hout, hend,
     by rw [hend]; exact stateGasUsed_factoryMeter _ _ _ _ _ _, hcode⟩
 
+/-- **The factory deploys the validator contract, with gas bounds on the meter at its start.**
+
+As above, with closed bounds on the gas left and the reservoir at the start, which suffice.
+The state gas past the reservoir is that of the new account and of the code, less the reservoir.
+The factory keeps a 64th of its gas left for its return, and the creation gets the rest. -/
+theorem runFrame_factory_stateGas_of_meter (hglam : .glamsterdam ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {returnData : ByteArray} {meter : StateGasMeter}
+    -- The frame runs at the address of the factory.
+    (hfactory : message.currentTarget = FACTORY_ADDRESS)
+    -- Its call data is the salt as 32 bytes, then the initcode.
+    (hcalldata : message.calldata = wordBytes SALT ++ INITCODE)
+    -- It may change the state, and carries no value.
+    (hstatic : message.isStatic = false) (hv : message.value = 0)
+    -- The nonce of the factory is not `2^64 - 1`.
+    (hnonce : (state.getAccount FACTORY_ADDRESS).nonce ≠ EthLib.Execution.State.MAX_NONCE)
+    -- The depth of the frame leaves room for one more frame.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The EIP-8483 address holds no code and a nonce of 0, as EIP-684 asks.
+    (hdeploy : state.accountDeployable VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = true)
+    -- The gas left pays the factory, the state gas past the reservoir, and 64 times the return.
+    (hgas : FACTORY_EXEC_GAS +
+      (newAccountGas state + DEPLOY_STATE_GAS - meter.reservoir) + 64 * 44 ≤ meter.gasLeft)
+    -- 63 64ths of the gas left pay all the execution gas and the state gas past the reservoir.
+    (hdeploy64 : 64 * (FACTORY_EXEC_GAS + DEPLOY_EXEC_GAS +
+      (newAccountGas state + DEPLOY_STATE_GAS - meter.reservoir)) ≤ 63 * meter.gasLeft)
+    -- The bound on the gas of messages, and a frame of the factory at its start, with `meter`.
+    {bound : Nat} {evm : Evm fork StateGasMeter}
+    (hat : At DeterministicFactory.runtimeCode message 0 [] .empty meter.gasLeft state substate
+      returnData (asCounter evm meter.gasLeft))
+    (hmeter : evm.gas = meter) (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    -- The run of the frame stops with no error.
+    ∃ stopped, runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) evm
+        within = .ok stopped ∧
+      stopped.running = false ∧
+      stopped.error = none ∧
+      -- It returns the 20 bytes of the EIP-8483 address.
+      stopped.output = { data := VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS.toArray } ∧
+      -- Its meter is exact.
+      stopped.gas = factoryMeter meter FACTORY_EXEC_GAS (newAccountGas state) DEPLOY_EXEC_GAS
+        DEPLOY_STATE_GAS 44 ∧
+      stopped.gas.stateGasUsed = meter.stateGasUsed + newAccountGas state + DEPLOY_STATE_GAS ∧
+      -- The account at that address holds the runtime code.
+      stopped.state.getAccountCode VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
+        .ok CODE := by
+  -- The bounds above give those of the meter once the factory has paid its CREATE2.
+  exact runFrame_factory_stateGas hglam hfactory hcalldata hstatic hv hnonce hdepth hdeploy
+    (by omega) (by omega) (by simp only [stakedMeter, chargedMeter]; omega)
+    (by simp only [stakedMeter, chargedMeter]; omega)
+    (by simp only [stakedMeter, chargedMeter]; omega) hat hmeter within
+
 end Validator
 
 namespace Builder
@@ -317,6 +369,57 @@ theorem runFrame_factory_stateGas (hglam : .glamsterdam ≤ fork)
     rfl
   exact ⟨stopped, hrun, hr, herr, hout, hend,
     by rw [hend]; exact stateGasUsed_factoryMeter _ _ _ _ _ _, hcode⟩
+
+/-- **The factory deploys the builder contract, with gas bounds on the meter at its start.**
+
+As above, with closed bounds on the gas left and the reservoir at the start, which suffice.
+The state gas past the reservoir is that of the new account and of the code, less the reservoir.
+The factory keeps a 64th of its gas left for its return, and the creation gets the rest. -/
+theorem runFrame_factory_stateGas_of_meter (hglam : .glamsterdam ≤ fork)
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {returnData : ByteArray} {meter : StateGasMeter}
+    -- The frame runs at the address of the factory.
+    (hfactory : message.currentTarget = FACTORY_ADDRESS)
+    -- Its call data is the salt as 32 bytes, then the initcode.
+    (hcalldata : message.calldata = wordBytes SALT ++ INITCODE)
+    -- It may change the state, and carries no value.
+    (hstatic : message.isStatic = false) (hv : message.value = 0)
+    -- The nonce of the factory is not `2^64 - 1`.
+    (hnonce : (state.getAccount FACTORY_ADDRESS).nonce ≠ EthLib.Execution.State.MAX_NONCE)
+    -- The depth of the frame leaves room for one more frame.
+    (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The EIP-8483 address holds no code and a nonce of 0, as EIP-684 asks.
+    (hdeploy : state.accountDeployable BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = true)
+    -- The gas left pays the factory, the state gas past the reservoir, and 64 times the return.
+    (hgas : FACTORY_EXEC_GAS +
+      (newAccountGas state + DEPLOY_STATE_GAS - meter.reservoir) + 64 * 44 ≤ meter.gasLeft)
+    -- 63 64ths of the gas left pay all the execution gas and the state gas past the reservoir.
+    (hdeploy64 : 64 * (FACTORY_EXEC_GAS + DEPLOY_EXEC_GAS +
+      (newAccountGas state + DEPLOY_STATE_GAS - meter.reservoir)) ≤ 63 * meter.gasLeft)
+    -- The bound on the gas of messages, and a frame of the factory at its start, with `meter`.
+    {bound : Nat} {evm : Evm fork StateGasMeter}
+    (hat : At DeterministicFactory.runtimeCode message 0 [] .empty meter.gasLeft state substate
+      returnData (asCounter evm meter.gasLeft))
+    (hmeter : evm.gas = meter) (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    -- The run of the frame stops with no error.
+    ∃ stopped, runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) evm
+        within = .ok stopped ∧
+      stopped.running = false ∧
+      stopped.error = none ∧
+      -- It returns the 20 bytes of the EIP-8483 address.
+      stopped.output = { data := BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS.toArray } ∧
+      -- Its meter is exact.
+      stopped.gas = factoryMeter meter FACTORY_EXEC_GAS (newAccountGas state) DEPLOY_EXEC_GAS
+        DEPLOY_STATE_GAS 44 ∧
+      stopped.gas.stateGasUsed = meter.stateGasUsed + newAccountGas state + DEPLOY_STATE_GAS ∧
+      -- The account at that address holds the runtime code.
+      stopped.state.getAccountCode BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
+        .ok CODE := by
+  -- The bounds above give those of the meter once the factory has paid its CREATE2.
+  exact runFrame_factory_stateGas hglam hfactory hcalldata hstatic hv hnonce hdepth hdeploy
+    (by omega) (by omega) (by simp only [stakedMeter, chargedMeter]; omega)
+    (by simp only [stakedMeter, chargedMeter]; omega)
+    (by simp only [stakedMeter, chargedMeter]; omega) hat hmeter within
 
 end Builder
 
