@@ -15,7 +15,7 @@ public import EthLib.Execution.Proofs.Evm.Call.BlockState
 # Runs with any gas, one counter of gas
 
 - A run with no error from a frame goes on as a run with more gas, step by step.
-- STATICCALL is run on the frame itself: it fails, pushes 0, or resumes from the frame of its message.
+- STATICCALL runs on the frame itself: it fails, pushes 0, or resumes from its message.
 - A message to a contract ends as the run of its code, rolled back on an error.
 -/
 
@@ -194,18 +194,19 @@ theorem staticcall_run {callee : Evm fork Nat → Message fork → Evm fork Nat 
     step_of_messageInstruction (by rw [hc, hpc]; exact hlt)
       (by simp only [hc, hpc, hbyte]; exact ofByte_of_decode rfl hbyz) instruction_staticcall
       (messageInstruction_staticcall hbyz)
-  have hst' : evm.stack.val = asked :: to :: ((if CallKind.staticcall.sendsValue then [0] else []) ++
-      i :: isz :: o :: osz :: rest) := hst
+  have hst' : evm.stack.val = asked :: to ::
+      ((if CallKind.staticcall.sendsValue then [0] else []) ++ i :: isz :: o :: osz :: rest) := hst
   have hcode' : evm.state.getCode (evm.state.getAccount (toAddressMasked to)).codeHash =
       .ok calleeCode := by rw [hS]; exact hcode
   have hroute' : Routes fork evm.state calleeCode route := by rw [hS]; exact hroute
-  by_cases hgas : callBaseCost fork (AccessKind.of (toAddressMasked to) substate.accessedAddresses) +
+  by_cases hgas :
+      callBaseCost fork (AccessKind.of (toAddressMasked to) substate.accessedAddresses) +
       routeCost fork (substate.accessedAddresses.insert (toAddressMasked to)) route +
       (extendMemory memory.size [(i, isz), (o, osz)]).cost ≤ gas
   · by_cases hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT
     · -- The message runs, and the caller resumes from the frame that ends it.
-      have h := callKindRoute (kind := .staticcall) (callee := callee) (rest := rest) (asked := asked)
-        (returnData := returnData) hfork hlt hbyte (ofByte_of_decode rfl hbyz)
+      have h := callKindRoute (kind := .staticcall) (callee := callee) (rest := rest)
+        (asked := asked) (returnData := returnData) hfork hlt hbyte (ofByte_of_decode rfl hbyz)
         instruction_staticcall (messageInstruction_staticcall hbyz) hcode hroute hdepth hgas
       obtain ⟨after, ⟨caller, msg, child, hsend, hcallee, -, hafter⟩, within', hrun'⟩ :=
         HoareOn.runFrame_of_ok h meets hat within hs
@@ -337,7 +338,8 @@ theorem processMessage_frame {meter : Nat} {held : GasMeter.gasHeld meter ≤ me
     ∃ S ss stopped, ∃ within : GasMeter.gasHeld meter ≤ message.gas,
       runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
         (startFrame message S ss meter) within = .ok stopped ∧
-      ended.val = rollbackOnError state stopped ∧ (message.value = 0 → S = state ∧ ss = substate) := by
+      ended.val = rollbackOnError state stopped ∧
+        (message.value = 0 → S = state ∧ ss = substate) := by
   -- The run of the frame gives the end of the message.
   have ended_of : ∀ {S ss}, (processMessage fork message state substate meter held).map
       Subtype.val = (runFrame (step fork) (step_decreases fork) message.gas
