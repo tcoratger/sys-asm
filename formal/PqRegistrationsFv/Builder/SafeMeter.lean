@@ -28,7 +28,7 @@ variable {fork : Fork} {message : Message fork} {state : TransactionState} {subs
 
 /-! ## The run of the frame under any meter -/
 
-/-- The paths of a run with no error, from a frame of the contract under any meter.
+/-- The paths of a run that does not fail quietly, from a frame of the contract under any meter.
 
 The run passes the value, the inhibitor and the size.
 It then reaches GAS before the call, with the calldata of the check in memory. -/
@@ -39,7 +39,7 @@ theorem frame_paths_meter {S : TransactionState} {ss : Substate} {meter : Meter}
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     (hs : runFrame (step fork) (step_decreases fork) bound runChild
       (startFrame message S ss meter) within = .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     message.value = 0 ∧ storageOf S message.currentTarget 0 ≠ INHIBITOR ∧ isReq message = 0 ∧
       ∃ ss1 : Substate, ss1.logs = ss.logs ∧
         ∃ m, KnownAny CODE message (81 + 139) preCallStack 2592
@@ -72,14 +72,14 @@ theorem frame_paths_meter {S : TransactionState} {ss : Substate} {meter : Meter}
   obtain ⟨_, -, _, hk3⟩ := hR3 0
   exact ⟨hv, hinh, h1, ss1, hl1, m3, KnownAny.of_counter hk3, w3, hs3⟩
 
-/-- After the call, the error word and the enqueue: a run with no error meets what they say. -/
+/-- After the call, the error word and the enqueue: a run that does not fail quietly meets them. -/
 theorem suffix_meter {S : TransactionState} {ss : Substate} {rd : ByteArray} {f w : U256}
     {bound : Nat} {runChild : MessageRunner fork Meter bound} {m s : Evm fork Meter}
     (hfork : .shapella ≤ fork)
     (hk : KnownAny CODE message (81 + 141) [f] 2624 [(0, wordBytes w)] S ss rd m)
     (within : GasMeter.gasHeld m.gas ≤ bound)
     (hs : runFrame (step fork) (step_decreases fork) bound runChild m within = .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     errWord f rd w = 0 ∧ TailPost (message := message) S ss (asCounter s 0) := by
   have hscale := one_le_storageGasScale fork
   rcases meter_step (R := fun _ => False)
@@ -88,7 +88,9 @@ theorem suffix_meter {S : TransactionState} {ss : Substate} {rd : ByteArray} {f 
     (hk.cofinal (k := 113400 * storageGasScale fork + 4100) supportedCode_CODE
       (by decide +kernel)) within hs hok with hq | ⟨_, hf, _⟩
   · obtain ⟨_, -, hq⟩ := hq 0
-    exact hq hok
+    rcases hq with quiet | hq
+    · exact absurd quiet hok
+    · exact hq
   · obtain ⟨_, -, hf⟩ := hf 0
     exact hf.elim
 
@@ -102,12 +104,13 @@ theorem frame_static_meter {S : TransactionState} {ss : Substate} {meter : Meter
       (startFrame message S ss meter) within = .ok s)
     (hok : s.error = none) :
     message.isStatic = false := by
-  obtain ⟨-, -, -, _, -, m, hk, w', hs'⟩ := frame_paths_meter hfork hcode hcaller hs hok
+  obtain ⟨-, -, -, _, -, m, hk, w', hs'⟩ :=
+    frame_paths_meter hfork hcode hcaller hs (not_quietFail hok)
   obtain ⟨m2, ⟨_, _, _, _, _, hk2⟩, w2, hs2⟩ :=
-    pop_call_any_meter relocated_builder hfork hk w' hs' hok
-  exact (suffix_meter hfork hk2 w2 hs2 hok).2.1
+    pop_call_any_meter relocated_builder hfork hk w' hs' (not_quietFail hok)
+  exact (suffix_meter hfork hk2 w2 hs2 (not_quietFail hok)).2.1
 
-/-- A run with no error, from a frame of the contract under any meter, does what the EIP says.
+/-- Unless it fails quietly, a run from a frame of the contract, under any meter, follows the EIP.
 
 The verifier address holds the verifier, assumed to answer its verdict, or no code.
 No precompile answers in its place. -/
@@ -122,7 +125,7 @@ theorem frame_safe_meter {verdict effective : ByteArray → Bool} {S : Transacti
     (hpre : NoPrecompileAtVerifier message)
     (hs : runFrame (step fork) (step_decreases fork) bound (processRunner fork bound)
       (startFrame message S ss meter) within = .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     match addB effective message S with
     | some (store, data) =>
       s.output = .empty ∧ WritesStorage message.currentTarget store S s.state ∧
@@ -183,9 +186,15 @@ theorem add_safe_builder_meter {verdict effective : ByteArray → Bool} {meter :
     AddSafe (addB effective message state) message state substate ended.val := by
   obtain ⟨S, ss, stopped, within, hs, hend, hval⟩ :=
     processMessage_frame (Nat.le_trans (by decide) hfork) hself hrun
-  refine addSafe_of_frame hrun hend fun hok => ?_
-  obtain ⟨rfl, rfl⟩ := hval (frame_paths_meter hfork hcode hcaller hs hok).1
-  have h := frame_safe_meter hfork hcode hcaller hdata hver hV hpre hs hok
+  -- A run that does not fail quietly returns nothing either, so every run returns nothing.
+  have quiet : stopped.output = .empty := Classical.byContradiction fun hout => by
+    have loud : ¬QuietFail stopped := fun h => hout h.2
+    obtain ⟨rfl, rfl⟩ := hval (frame_paths_meter hfork hcode hcaller hs loud).1
+    have h := frame_safe_meter hfork hcode hcaller hdata hver hV hpre hs loud
+    split at h <;> first | exact h.elim | exact hout h.1
+  refine addSafe_of_frame hrun hend (fun hok => ?_) fun _ => quiet
+  obtain ⟨rfl, rfl⟩ := hval (frame_paths_meter hfork hcode hcaller hs (not_quietFail hok)).1
+  have h := frame_safe_meter hfork hcode hcaller hdata hver hV hpre hs (not_quietFail hok)
   generalize addB effective message S = add at h ⊢
   rcases add with _ | ⟨store, data⟩
   · exact h
@@ -216,8 +225,8 @@ theorem original_builder_meter {verdict effective : ByteArray → Bool} {meter :
     unfold rollbackOnError at hok
     split at hok <;> exact hok
   simp only [rollbackOnError, hok', Option.isSome_none, Bool.false_eq_true, ite_false]
-  obtain ⟨rfl, rfl⟩ := hval (frame_paths_meter hfork hcode hcaller hs hok').1
-  have h := frame_safe_meter hfork hcode hcaller hdata hver hV hpre hs hok'
+  obtain ⟨rfl, rfl⟩ := hval (frame_paths_meter hfork hcode hcaller hs (not_quietFail hok')).1
+  have h := frame_safe_meter hfork hcode hcaller hdata hver hV hpre hs (not_quietFail hok')
   generalize addB effective message S = add at h
   rcases add with _ | ⟨store, data⟩
   · exact h.elim
@@ -339,7 +348,7 @@ theorem add_safe_builder_fork {verdict effective : ByteArray → Bool}
       -- Take any frame that the message ends with.
       ended, processMessage fork message state substate meter held = .ok ended →
         -- With no error, the EIP accepts the call, and the frame made its writes and log.
-        -- With an error, the state reads as before the call.
+        -- With an error, the state reads as before the call, and the output is empty.
         AddSafe (addB effective message state) message state substate ended.val :=
   withForkMeter_of fun _ _ _ _ _ _ hrun =>
     add_safe_builder_meter hfork hcode hself hcaller hdata hver hV hpre hrun

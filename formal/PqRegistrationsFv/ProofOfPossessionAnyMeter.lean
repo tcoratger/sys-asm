@@ -27,7 +27,7 @@ variable {fork : Fork} {M : Type} [GasMeter M] [LawfulGasMeter M] {code : ByteAr
 
 /-! ## GAS and the call to any code -/
 
-/-- GAS, under any meter, in a run with no error: the run goes on from the call.
+/-- GAS, under any meter, in a run that does not fail quietly: the run goes on from the call.
 
 The meter pays for GAS, and the stack gains the gas left after it. -/
 theorem pop_gas_meter (h : Relocated code o POP_BLOCK POP_FIXED 0 0)
@@ -36,7 +36,7 @@ theorem pop_gas_meter (h : Relocated code o POP_BLOCK POP_FIXED 0 0)
     (hk : KnownAny code message (o + 139) preCallStack 2592 facts state substate returnData m)
     (within : GasMeter.gasHeld m.gas ≤ bound)
     (hs : runFrame (step fork) (step_decreases fork) bound runChild m within = .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     ∃ m1, GasMeter.charge m.gas OPCODE_GAS = .ok m1.gas ∧
       (∀ g, At code message (o + 140)
         (BitVec.ofNat 256 (GasMeter.gasLeft m1.gas) :: preCallStack) m.memory g state substate
@@ -52,7 +52,7 @@ theorem pop_gas_meter (h : Relocated code o POP_BLOCK POP_FIXED 0 0)
     evm_codeR h [POP_BLOCK, POP_NUMBER, POP_FIXED]
   rcases step_gas_cases hlt hbyte with fails | ⟨meter, hch, stack, hstack, hnext⟩
   · -- GAS fails.
-    exact absurd hok (error_ne_none_of_stepFails hrun fails hs)
+    exact absurd (failed_of_stepFails hrun fails hs) hok
   · rw [runFrame_of_step_eq_next hrun hnext] at hs
     refine ⟨{ m with pc := m.pc + 1, gas := meter, stack }, hch, fun g => at_asCounter.mpr
       ⟨hc, hj, hm, by rw [hpc], ?_, rfl, rfl, hrun, herr, hout, hS, hss, hrd⟩, _, hs⟩
@@ -60,14 +60,14 @@ theorem pop_gas_meter (h : Relocated code o POP_BLOCK POP_FIXED 0 0)
 
 /-- GAS, then the call to the verifier address, whatever its code, under any meter.
 
-In a run with no error, the run goes on from a frame after the call that knows the word at 0. -/
+Unless the run fails quietly, it goes on from a frame after the call that knows the word at 0. -/
 theorem pop_call_any_meter (h : Relocated code o POP_BLOCK POP_FIXED 0 0)
     (hfork : .shapella ≤ fork) {facts : List (Nat × ByteArray)} {bound : Nat}
     {runChild : MessageRunner fork M bound} {m s : Evm fork M}
     (hk : KnownAny code message (o + 139) preCallStack 2592 facts state substate returnData m)
     (within : GasMeter.gasHeld m.gas ≤ bound)
     (hs : runFrame (step fork) (step_decreases fork) bound runChild m within = .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     ∃ m2, (∃ f w S' ss' rd',
         KnownAny code message (o + 141) [f] 2624 [(0, wordBytes w)] S' ss' rd' m2) ∧
       ∃ within' : GasMeter.gasHeld m2.gas ≤ bound,
@@ -119,7 +119,7 @@ theorem meetsOk_verifierCallee (hfork : .shapella ≤ fork) (bound : Nat) :
 
 /-- GAS, then the call to the verifier, which holds the verifier code or no code, under any meter.
 
-In a run with no error, the run goes on from a frame after the call that knows the word at 0.
+Unless the run fails quietly, it goes on from a frame after the call that knows the word at 0.
 When its error word is zero, the verdict accepts the calldata, and the call wrote nothing. -/
 theorem pop_call_verifier_meter {verdict effective : ByteArray → Bool} {pk sig : ByteArray}
     {mw : U256} (h : Relocated code o POP_BLOCK POP_FIXED 0 0) (hfork : .shapella ≤ fork)
@@ -134,7 +134,7 @@ theorem pop_call_verifier_meter {verdict effective : ByteArray → Bool} {pk sig
     (within : GasMeter.gasHeld m.gas ≤ bound)
     (hs : runFrame (step fork) (step_decreases fork) bound (processRunner fork bound) m within =
       .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     ∃ m2 f w S' ss' rd',
       KnownAny code message (o + 141) [f] 2624 [(0, wordBytes w)] S' ss' rd' m2 ∧
       (errWord f rd' w = 0 →
