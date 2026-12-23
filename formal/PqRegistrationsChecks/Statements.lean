@@ -4307,6 +4307,13 @@ info: @PqRegistrationsFv.systemCallOutput_eq : ∀ {width max : ℕ} {read : Eth
 #check @PqRegistrationsFv.systemCallOutput_eq
 
 /--
+info: @PqRegistrationsFv.takenRequests_empty : ∀ {width max : ℕ} {read : EthLib.Base.U256 → EthLib.Base.U256},
+  PqRegistrationsFv.takenRequests width max ByteArray.empty read = List.take max (PqRegistrationsFv.queueOf width read)
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.takenRequests_empty
+
+/--
 info: @PqRegistrationsFv.afterSystemCall_reset : ∀ {max : ℕ} {read : EthLib.Base.U256 → EthLib.Base.U256},
   PqRegistrationsFv.QueueBounded read →
     EthLib.Execution.Blocks.RequestQueue.numDequeued max read = BitVec.toNat (read 3) - BitVec.toNat (read 2) →
@@ -4336,6 +4343,15 @@ info: @PqRegistrationsFv.afterSystemCall_inhibits : ∀ {max : ℕ} {read : EthL
 #check @PqRegistrationsFv.afterSystemCall_inhibits
 
 /--
+info: @PqRegistrationsFv.chunks_concatBytes : ∀ {size : ℕ},
+  0 < size →
+    ∀ (parts : List ByteArray),
+      (∀ part ∈ parts, part.size = size) → PqRegistrationsFv.chunks size (PqRegistrationsFv.concatBytes parts) = parts
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.chunks_concatBytes
+
+/--
 info: @PqRegistrationsFv.Contract.fifo : ∀ {c : PqRegistrationsFv.Contract} {recordOf : List EthLib.Base.U256 → ByteArray},
   0 < c.width →
     (∀ (call : PqRegistrationsFv.Call), (c.words call).length = c.width) →
@@ -4345,17 +4361,29 @@ info: @PqRegistrationsFv.Contract.fifo : ∀ {c : PqRegistrationsFv.Contract} {r
             c.record read (BitVec.ofNat 256 i) = recordOf (PqRegistrationsFv.requestAt c.width read i)) →
           ∀ (events : List PqRegistrationsFv.Event),
             4 + events.length * c.width ≤ 2 ^ 256 →
-              PqRegistrationsFv.concatBytes (c.run events).outputs ++
-                  PqRegistrationsFv.concatBytes
-                    (List.map recordOf (PqRegistrationsFv.queueOf c.width (c.run events).storage)) =
-                PqRegistrationsFv.concatBytes (List.map recordOf (c.run events).accepted)
+              (c.run events).taken.flatten ++ PqRegistrationsFv.queueOf c.width (c.run events).storage =
+                  (c.run events).accepted ∧
+                (c.run events).outputs =
+                  List.map (fun requests => PqRegistrationsFv.concatBytes (List.map recordOf requests))
+                    (c.run events).taken
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.Contract.fifo
 
 /--
+info: @PqRegistrationsFv.Contract.outputs_chunks : ∀ {recordOf : List EthLib.Base.U256 → ByteArray} {size : ℕ},
+  0 < size →
+    (∀ (words : List EthLib.Base.U256), (recordOf words).size = size) →
+      ∀ {h : PqRegistrationsFv.History},
+        h.outputs = List.map (fun requests => PqRegistrationsFv.concatBytes (List.map recordOf requests)) h.taken →
+          List.flatMap (PqRegistrationsFv.chunks size) h.outputs = List.map recordOf h.taken.flatten
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Contract.outputs_chunks
+
+/--
 info: @PqRegistrationsFv.Contract.fifo_logs : ∀ {c : PqRegistrationsFv.Contract}
-  {recordOf : List EthLib.Base.U256 → ByteArray} {toRecord : ByteArray → ByteArray},
+  {recordOf : List EthLib.Base.U256 → ByteArray} {toRecord : ByteArray → ByteArray} {size : ℕ},
   0 < c.width →
     (∀ (call : PqRegistrationsFv.Call), (c.words call).length = c.width) →
       (∀ (call : PqRegistrationsFv.Call) (read store : EthLib.Base.U256 → EthLib.Base.U256) (data : ByteArray),
@@ -4364,12 +4392,13 @@ info: @PqRegistrationsFv.Contract.fifo_logs : ∀ {c : PqRegistrationsFv.Contrac
             c.record read (BitVec.ofNat 256 i) = recordOf (PqRegistrationsFv.requestAt c.width read i)) →
           (∀ (call : PqRegistrationsFv.Call) (read store : EthLib.Base.U256 → EthLib.Base.U256) (data : ByteArray),
               c.add call read = some (store, data) → recordOf (c.words call) = toRecord data) →
-            ∀ (events : List PqRegistrationsFv.Event),
-              4 + events.length * c.width ≤ 2 ^ 256 →
-                PqRegistrationsFv.concatBytes (c.run events).outputs ++
-                    PqRegistrationsFv.concatBytes
-                      (List.map recordOf (PqRegistrationsFv.queueOf c.width (c.run events).storage)) =
-                  PqRegistrationsFv.concatBytes (List.map toRecord (c.run events).logs)
+            0 < size →
+              (∀ (words : List EthLib.Base.U256), (recordOf words).size = size) →
+                ∀ (events : List PqRegistrationsFv.Event),
+                  4 + events.length * c.width ≤ 2 ^ 256 →
+                    List.flatMap (PqRegistrationsFv.chunks size) (c.run events).outputs ++
+                        List.map recordOf (PqRegistrationsFv.queueOf c.width (c.run events).storage) =
+                      List.map toRecord (c.run events).logs
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.Contract.fifo_logs
@@ -4381,6 +4410,13 @@ info: PqRegistrationsFv.validatorRecord_ofNat : ∀ (read : EthLib.Base.U256 →
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.validatorRecord_ofNat
+
+/--
+info: PqRegistrationsFv.size_validatorRecord : ∀ (read : EthLib.Base.U256 → EthLib.Base.U256) (index : EthLib.Base.U256),
+  (PqRegistrationsFv.validatorRecord read index).size = 150
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.size_validatorRecord
 
 /--
 info: @PqRegistrationsFv.queueOf_addValidator : ∀ {verdict : ByteArray → Bool} {chainId value : EthLib.Base.U256}
@@ -4422,12 +4458,12 @@ info: @PqRegistrationsFv.addValidator_inhibited : ∀ {verdict : ByteArray → B
 /--
 info: PqRegistrationsFv.fifo_validator : ∀ (events : List PqRegistrationsFv.Event),
   4 + events.length * 5 ≤ 2 ^ 256 →
-    PqRegistrationsFv.concatBytes (PqRegistrationsFv.validatorContract.run events).outputs ++
-        PqRegistrationsFv.concatBytes
-          (List.map PqRegistrationsFv.validatorRecordOf
-            (PqRegistrationsFv.queueOf 5 (PqRegistrationsFv.validatorContract.run events).storage)) =
-      PqRegistrationsFv.concatBytes
-        (List.map PqRegistrationsFv.validatorRecordOf (PqRegistrationsFv.validatorContract.run events).accepted)
+    (PqRegistrationsFv.validatorContract.run events).taken.flatten ++
+          PqRegistrationsFv.queueOf 5 (PqRegistrationsFv.validatorContract.run events).storage =
+        (PqRegistrationsFv.validatorContract.run events).accepted ∧
+      (PqRegistrationsFv.validatorContract.run events).outputs =
+        List.map (fun requests => PqRegistrationsFv.concatBytes (List.map PqRegistrationsFv.validatorRecordOf requests))
+          (PqRegistrationsFv.validatorContract.run events).taken
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.fifo_validator
@@ -4439,6 +4475,13 @@ info: PqRegistrationsFv.builderRecord_ofNat : ∀ (read : EthLib.Base.U256 → E
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.builderRecord_ofNat
+
+/--
+info: PqRegistrationsFv.size_builderRecord : ∀ (read : EthLib.Base.U256 → EthLib.Base.U256) (index : EthLib.Base.U256),
+  (PqRegistrationsFv.builderRecord read index).size = 108
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.size_builderRecord
 
 /--
 info: @PqRegistrationsFv.queueOf_addBuilder : ∀ {verdict : ByteArray → Bool} {chainId value : EthLib.Base.U256}
@@ -4480,12 +4523,12 @@ info: @PqRegistrationsFv.addBuilder_inhibited : ∀ {verdict : ByteArray → Boo
 /--
 info: PqRegistrationsFv.fifo_builder : ∀ (events : List PqRegistrationsFv.Event),
   4 + events.length * 4 ≤ 2 ^ 256 →
-    PqRegistrationsFv.concatBytes (PqRegistrationsFv.builderContract.run events).outputs ++
-        PqRegistrationsFv.concatBytes
-          (List.map PqRegistrationsFv.builderRecordOf
-            (PqRegistrationsFv.queueOf 4 (PqRegistrationsFv.builderContract.run events).storage)) =
-      PqRegistrationsFv.concatBytes
-        (List.map PqRegistrationsFv.builderRecordOf (PqRegistrationsFv.builderContract.run events).accepted)
+    (PqRegistrationsFv.builderContract.run events).taken.flatten ++
+          PqRegistrationsFv.queueOf 4 (PqRegistrationsFv.builderContract.run events).storage =
+        (PqRegistrationsFv.builderContract.run events).accepted ∧
+      (PqRegistrationsFv.builderContract.run events).outputs =
+        List.map (fun requests => PqRegistrationsFv.concatBytes (List.map PqRegistrationsFv.builderRecordOf requests))
+          (PqRegistrationsFv.builderContract.run events).taken
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.fifo_builder
@@ -4548,12 +4591,10 @@ info: @PqRegistrationsFv.builderRecordOf_added : ∀ {verdict : ByteArray → Bo
 /--
 info: PqRegistrationsFv.fifo_validator_logs : ∀ (events : List PqRegistrationsFv.Event),
   4 + events.length * 5 ≤ 2 ^ 256 →
-    PqRegistrationsFv.concatBytes (PqRegistrationsFv.validatorContract.run events).outputs ++
-        PqRegistrationsFv.concatBytes
-          (List.map PqRegistrationsFv.validatorRecordOf
-            (PqRegistrationsFv.queueOf 5 (PqRegistrationsFv.validatorContract.run events).storage)) =
-      PqRegistrationsFv.concatBytes
-        (List.map PqRegistrationsFv.validatorRecordOfLog (PqRegistrationsFv.validatorContract.run events).logs)
+    List.flatMap (PqRegistrationsFv.chunks 150) (PqRegistrationsFv.validatorContract.run events).outputs ++
+        List.map PqRegistrationsFv.validatorRecordOf
+          (PqRegistrationsFv.queueOf 5 (PqRegistrationsFv.validatorContract.run events).storage) =
+      List.map PqRegistrationsFv.validatorRecordOfLog (PqRegistrationsFv.validatorContract.run events).logs
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.fifo_validator_logs
@@ -4561,11 +4602,10 @@ info: PqRegistrationsFv.fifo_validator_logs : ∀ (events : List PqRegistrations
 /--
 info: PqRegistrationsFv.fifo_builder_logs : ∀ (events : List PqRegistrationsFv.Event),
   4 + events.length * 4 ≤ 2 ^ 256 →
-    PqRegistrationsFv.concatBytes (PqRegistrationsFv.builderContract.run events).outputs ++
-        PqRegistrationsFv.concatBytes
-          (List.map PqRegistrationsFv.builderRecordOf
-            (PqRegistrationsFv.queueOf 4 (PqRegistrationsFv.builderContract.run events).storage)) =
-      PqRegistrationsFv.concatBytes (PqRegistrationsFv.builderContract.run events).logs
+    List.flatMap (PqRegistrationsFv.chunks 108) (PqRegistrationsFv.builderContract.run events).outputs ++
+        List.map PqRegistrationsFv.builderRecordOf
+          (PqRegistrationsFv.queueOf 4 (PqRegistrationsFv.builderContract.run events).storage) =
+      (PqRegistrationsFv.builderContract.run events).logs
 -/
 #guard_msgs (whitespace := lax) in
 #check @PqRegistrationsFv.fifo_builder_logs
@@ -4610,6 +4650,27 @@ fun parts => List.foldl (fun x1 x2 => x1 ++ x2) ByteArray.empty parts
 #print PqRegistrationsFv.concatBytes
 
 /--
+info: @[expose] def PqRegistrationsFv.takenRequests : ℕ →
+  ℕ → ByteArray → (EthLib.Base.U256 → EthLib.Base.U256) → List (List EthLib.Base.U256) :=
+fun width max input read =>
+  if input.size = 0 then
+    List.map (fun k => PqRegistrationsFv.requestAt width read (BitVec.toNat (read 2) + k))
+      (List.range (EthLib.Execution.Blocks.RequestQueue.numDequeued max read))
+  else []
+-/
+#guard_msgs (whitespace := lax) in
+#print PqRegistrationsFv.takenRequests
+
+/--
+info: @[irreducible, expose] def PqRegistrationsFv.chunks : ℕ → ByteArray → List ByteArray :=
+fun size =>
+  WellFounded.Nat.fix (fun x => x.size) fun bytes a =>
+    if h : 0 < size ∧ 0 < bytes.size then bytes.extract 0 size :: a (bytes.extract size bytes.size) ⋯ else []
+-/
+#guard_msgs (whitespace := lax) in
+#print PqRegistrationsFv.chunks
+
+/--
 info: structure PqRegistrationsFv.Call : Type
 number of parameters: 0
 fields:
@@ -4641,11 +4702,13 @@ number of parameters: 0
 fields:
   PqRegistrationsFv.History.storage : EthLib.Base.U256 → EthLib.Base.U256
   PqRegistrationsFv.History.outputs : List ByteArray
+  PqRegistrationsFv.History.taken : List (List (List EthLib.Base.U256))
   PqRegistrationsFv.History.accepted : List (List EthLib.Base.U256)
   PqRegistrationsFv.History.logs : List ByteArray
 constructor:
   PqRegistrationsFv.History.mk (storage : EthLib.Base.U256 → EthLib.Base.U256) (outputs : List ByteArray)
-    (accepted : List (List EthLib.Base.U256)) (logs : List ByteArray) : PqRegistrationsFv.History
+    (taken : List (List (List EthLib.Base.U256))) (accepted : List (List EthLib.Base.U256)) (logs : List ByteArray) :
+    PqRegistrationsFv.History
 -/
 #guard_msgs (whitespace := lax) in
 #print PqRegistrationsFv.History
@@ -4678,13 +4741,16 @@ fun c h x =>
   | PqRegistrationsFv.Event.add call =>
     match c.add call h.storage with
     | some (store, data) =>
-      { storage := store, outputs := h.outputs, accepted := h.accepted ++ [c.words call], logs := h.logs ++ [data] }
+      { storage := store, outputs := h.outputs, taken := h.taken, accepted := h.accepted ++ [c.words call],
+        logs := h.logs ++ [data] }
     | none => h
   | PqRegistrationsFv.Event.block input =>
     { storage := PqRegistrationsFv.afterSystemCall PqRegistrationsFv.MAX_REQUESTS_PER_BLOCK input h.storage,
       outputs :=
         h.outputs ++
           [PqRegistrationsFv.systemCallOutput PqRegistrationsFv.MAX_REQUESTS_PER_BLOCK c.record input h.storage],
+      taken :=
+        h.taken ++ [PqRegistrationsFv.takenRequests c.width PqRegistrationsFv.MAX_REQUESTS_PER_BLOCK input h.storage],
       accepted := h.accepted, logs := h.logs }
 -/
 #guard_msgs (whitespace := lax) in
@@ -4693,7 +4759,8 @@ fun c h x =>
 /--
 info: @[expose] def PqRegistrationsFv.Contract.run : PqRegistrationsFv.Contract →
   List PqRegistrationsFv.Event → PqRegistrationsFv.History :=
-fun c events => List.foldl c.step { storage := fun x => 0, outputs := [], accepted := [], logs := [] } events
+fun c events =>
+  List.foldl c.step { storage := fun x => 0, outputs := [], taken := [], accepted := [], logs := [] } events
 -/
 #guard_msgs (whitespace := lax) in
 #print PqRegistrationsFv.Contract.run
