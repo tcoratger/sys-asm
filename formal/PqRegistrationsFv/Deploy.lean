@@ -63,6 +63,10 @@ theorem create2Address_eq :
       VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS := by
   decide +kernel
 
+/-- The initcode passes the opcode check, which the state gas meter needs from Glamsterdam. -/
+theorem supportedCode_INITCODE : SupportedCode INITCODE = true := by
+  decide +kernel
+
 /-- The runtime code is not the empty code, as its hash is not the hash of no bytes. -/
 theorem keccak256_CODE_ne : keccak256 CODE ≠ EMPTY_CODE_HASH := by
   change (keccak256 CODE : Vector UInt8 32) ≠ keccak256 .empty
@@ -290,6 +294,10 @@ It is the CREATE2 address of the factory, with the salt of EIP-8483 and the init
 theorem create2Address_eq :
     create2Address FACTORY_ADDRESS SALT INITCODE =
       BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS := by
+  decide +kernel
+
+/-- The initcode passes the opcode check, which the state gas meter needs from Glamsterdam. -/
+theorem supportedCode_INITCODE : SupportedCode INITCODE = true := by
   decide +kernel
 
 /-- The runtime code is not the empty code, as its hash is not the hash of no bytes. -/

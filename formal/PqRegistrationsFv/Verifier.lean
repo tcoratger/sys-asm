@@ -18,7 +18,7 @@ namespace PqRegistrationsFv
 
 open EthLib.Base (Fork)
 open EthLib.Execution.Evm (Message Evm Substate wordBytes precompileAddress)
-open EthLib.Execution.Evm.Logic (RunsAs)
+open EthLib.Execution.Evm.Logic (RunsAs RunsAsUpToGas)
 open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
@@ -54,6 +54,21 @@ def VerifierAnswers (verdict : ByteArray → Bool) (message : Message fork)
 abbrev Verifies (verdict : ByteArray → Bool) :
     Evm fork Nat → Message fork → Evm fork Nat → Prop :=
   RunsAs Verifier.CODE VerifierCall (VerifierAnswers verdict)
+
+/-- The assumption on the calls to the verifier code, up to gas.
+
+Each one ends as `verdict` says, for a message that differs at most in its gas.
+
+The frame that ends it holds at least the gas of the stopped frame, up to the gas of the call. -/
+abbrev VerifiesUpToGas (verdict : ByteArray → Bool) :
+    Evm fork Nat → Message fork → Evm fork Nat → Prop :=
+  RunsAsUpToGas Verifier.CODE VerifierCall (VerifierAnswers verdict)
+
+/-- A call that ends as the assumption on the verifier says ends so up to gas. -/
+theorem Verifies.upToGas {verdict : ByteArray → Bool} {caller : Evm fork Nat}
+    {message : Message fork} {child : Evm fork Nat} (h : Verifies verdict caller message child) :
+    VerifiesUpToGas verdict caller message child :=
+  EthLib.Execution.Evm.Logic.RunsAs.upToGas h
 
 /-- A message of the verifier code that the assumption on the verifier covers.
 

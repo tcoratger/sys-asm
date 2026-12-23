@@ -21,6 +21,18 @@ info: 'PqRegistrationsFv.Builder.spec_add' depends on axioms: [propext, Classica
 #print axioms PqRegistrationsFv.Builder.spec_add
 
 /--
+info: 'PqRegistrationsFv.Validator.spec_addOn' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.spec_addOn
+
+/--
+info: 'PqRegistrationsFv.Builder.spec_addOn' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.spec_addOn
+
+/--
 info: 'PqRegistrationsFv.Validator.spec_systemCall' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
@@ -55,6 +67,18 @@ info: 'PqRegistrationsFv.Builder.supportedCode_CODE' depends on axioms: [propext
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Builder.supportedCode_CODE
+
+/--
+info: 'PqRegistrationsFv.Validator.supportedCode_INITCODE' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.supportedCode_INITCODE
+
+/--
+info: 'PqRegistrationsFv.Builder.supportedCode_INITCODE' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.supportedCode_INITCODE
 
 /--
 info: 'PqRegistrationsFv.Validator.initcode_returns_code' depends on axioms: [propext, Classical.choice, Quot.sound]
