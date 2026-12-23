@@ -8,7 +8,7 @@ public import PqRegistrationsFv.ProofOfPossessionAnyMeter
 # The add path of the validator contract, over steps monotone in gas
 
 - The segments of the add path run over steps monotone in gas, from any gas that they need.
-- Each ends with an error, a stuck frame, GAS before the call, or the enqueue.
+- Each ends with an error and no output, a stuck frame, GAS before the call, or the enqueue.
 -/
 
 @[expose] public section
@@ -29,11 +29,11 @@ variable {fork : Fork} {message : Message fork} {gas : Nat} {state : Transaction
 
 /-! ## The segments over steps monotone in gas -/
 
-/-- PUSH0, PUSH0 and REVERT at the revert label end with an error, from any memory. -/
+/-- PUSH0, PUSH0 and REVERT at the revert label end with an error and no output, from any memory. -/
 theorem revert_atG {S : TransactionState} {ss : Substate} {g : Nat} {memory : ByteArray}
     {stack : List U256} (hfork : .shapella ≤ fork) (hstack : stack.length + 2 < STACK_LIMIT)
     (hgas : 5 ≤ g) :
-    SpecG fork (At CODE message 0x21f stack memory g S ss returnData) fun z => z.error ≠ none := by
+    SpecG fork (At CODE message 0x21f stack memory g S ss returnData) QuietFail := by
   evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   refine Triple.seq (push0G hfork
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
@@ -44,25 +44,28 @@ theorem revert_atG {S : TransactionState} {ss : Substate} {g : Nat} {memory : By
   refine (revertG (start := 0) (size := 0) (Nat.le_trans (by decide) hfork)
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE])
     (by rw [extendMemory_of_length_eq_zero]; exact Nat.zero_le _)).consequence (fun _ h => h) ?_
-  rintro _ ⟨-, herr, -⟩
-  rw [herr]
-  simp
+  rintro _ ⟨-, herr, hout, -⟩
+  refine ⟨by rw [herr]; simp, ?_⟩
+  rw [hout]
+  simp [memoryReadBytes]
 
-/-- A call from another address with some value ends with an error. -/
+/-- A call from another address with some value ends with an error and no output. -/
 theorem revert_valueG (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hvalue : message.value ≠ 0)
     (hfork : .shapella ≤ fork) (hgas : 100 ≤ gas) :
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
-      fun z => z.error ≠ none := by
+      QuietFail := by
   have hc' := EthLib.Execution.Blocks.SystemContract.equal_SYSTEM_ADDRESS_of_ne hcaller
   iterate 8 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   exact revert_atG hfork (by simp [STACK_LIMIT]) (by omega)
 
-/-- A call from another address with no value ends with an error while the queue is disabled. -/
+/-- A call from another address with no value ends with an error while the queue is disabled.
+
+Its output is empty. -/
 theorem revert_inhibitorG (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hvalue : message.value = 0)
     (hinh : storageOf state message.currentTarget 0 = INHIBITOR) (hfork : .shapella ≤ fork)
     (hgas : 2200 ≤ gas) :
     SpecG fork (At CODE message 0 [] .empty gas state substate returnData)
-      fun z => z.error ≠ none := by
+      QuietFail := by
   have hc' := EthLib.Execution.Blocks.SystemContract.equal_SYSTEM_ADDRESS_of_ne hcaller
   iterate 9 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   have hp := EthLib.Execution.Blocks.SystemContract.sloadPrice_le (AccessKind.of (U256.toBeBytes 0)
@@ -116,18 +119,20 @@ abbrev isReg (message : Message fork) : U256 :=
 abbrev isCons (message : Message fork) : U256 :=
   bitwiseXor 128#256 (BitVec.ofNat 256 message.calldata.size)
 
-/-- An input of neither 2,394 nor 128 bytes ends with an error. -/
+/-- An input of neither 2,394 nor 128 bytes ends with an error and no output. -/
 theorem revert_sizeG {S : TransactionState} {ss : Substate} {g : Nat} (hfork : .shapella ≤ fork)
     (h1 : isReg message = 0) (h2 : isCons message ≠ 0) (hgas : 100 ≤ g) :
-    SpecG fork (At CODE message 72 [] .empty g S ss returnData) fun z => z.error ≠ none := by
+    SpecG fork (At CODE message 72 [] .empty g S ss returnData) QuietFail := by
   iterate 10 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   exact revert_atG hfork (by simp [STACK_LIMIT]) (by omega)
 
-/-- A consolidation whose PQ data does not start with 32 zero bytes ends with an error. -/
+/-- A consolidation whose PQ data does not start with 32 zero bytes ends with an error.
+
+Its output is empty. -/
 theorem revert_consolidationG {S : TransactionState} {ss : Substate} {g : Nat}
     (hfork : .shapella ≤ fork) (h1 : isReg message = 0) (h2 : isCons message = 0)
     (hword : loadWord message.calldata 48 32 ≠ 0) (hgas : 100 ≤ g) :
-    SpecG fork (At CODE message 72 [] .empty g S ss returnData) fun z => z.error ≠ none := by
+    SpecG fork (At CODE message 72 [] .empty g S ss returnData) QuietFail := by
   iterate 14 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   exact revert_atG hfork (by simp [STACK_LIMIT]) (by omega)
 
@@ -149,21 +154,21 @@ theorem to_checkG {S : TransactionState} {ss : Substate} {g : Nat}
   iterate 11 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   exact Triple.of_imp fun _ h => h
 
-/-- A registration whose PQ data starts with 32 zero bytes ends with an error. -/
+/-- A registration whose PQ data starts with 32 zero bytes ends with an error and no output. -/
 theorem revert_registrationG {S : TransactionState} {ss : Substate} {g : Nat}
     (hfork : .shapella ≤ fork) (h1 : isReg message ≠ 0)
     (hword : loadWord message.calldata 48 32 = 0) (hgas : 100 ≤ g) :
-    SpecG fork (At CODE message 72 [] .empty g S ss returnData) fun z => z.error ≠ none := by
+    SpecG fork (At CODE message 72 [] .empty g S ss returnData) QuietFail := by
   have h2 : isZero (loadWord message.calldata 48 32) ≠ 0 := by
     rw [hword]
     decide
   iterate 11 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   exact revert_atG hfork (by simp [STACK_LIMIT]) (by omega)
 
-/-- A check that fails ends with an error. -/
+/-- A check that fails ends with an error and no output. -/
 theorem revert_checkG {S : TransactionState} {ss : Substate} {g : Nat} {memory : ByteArray}
     {err : U256} (hfork : .shapella ≤ fork) (herr : err ≠ 0) (hgas : 100 ≤ g) :
-    SpecG fork (At CODE message 262 [err] memory g S ss returnData) fun z => z.error ≠ none := by
+    SpecG fork (At CODE message 262 [err] memory g S ss returnData) QuietFail := by
   iterate 2 evm_stepG [CODE, CODE_NUMBER, CODE_SIZE]
   exact revert_atG hfork (by simp [STACK_LIMIT]) (by omega)
 
@@ -324,11 +329,11 @@ theorem tailG {S : TransactionState} {ss : Substate} {memory : ByteArray} {g : N
 
 /-! ## The paths of a call, over steps monotone in gas -/
 
-/-- The head: an error, or byte 72 with no value while the queue is enabled. -/
+/-- The head: an error with no output, or byte 72 with no value while the queue is enabled. -/
 theorem headAnyG (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hfork : .shapella ≤ fork)
     (hgas : 2200 ≤ gas) :
     HoareG fork (At CODE message 0 [] .empty gas state substate returnData) fun z =>
-      (z.running = false ∧ z.error ≠ none) ∨ Stuck z ∨
+      (z.running = false ∧ QuietFail z) ∨ Stuck z ∨
         (message.value = 0 ∧ storageOf state message.currentTarget 0 ≠ INHIBITOR ∧
           ∃ g ss, ss.logs = substate.logs ∧
             At CODE message 72 [] .empty g
@@ -343,11 +348,11 @@ theorem headAnyG (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hfork : .shapell
   · exact Triple.consequence (revert_valueG hcaller hv hfork (by omega)) (fun _ h => h)
       fun _ h => .inl h
 
-/-- The checks of the size and the PQ data: an error, the check, or the enqueue. -/
+/-- The checks of the size and the PQ data: an error with no output, the check, or the enqueue. -/
 theorem dispatchG {S : TransactionState} {ss : Substate} {g : Nat} (hfork : .shapella ≤ fork)
     (hgas : 100 ≤ g) :
     HoareG fork (At CODE message 72 [] .empty g S ss returnData) fun z =>
-      (z.running = false ∧ z.error ≠ none) ∨ Stuck z ∨
+      (z.running = false ∧ QuietFail z) ∨ Stuck z ∨
         ((isReg message ≠ 0 ∧ loadWord message.calldata 48 32 ≠ 0 ∧
             ∃ g', At CODE message 109 [] .empty g' S ss returnData z) ∨
           (isReg message = 0 ∧ isCons message = 0 ∧ loadWord message.calldata 48 32 = 0 ∧
@@ -384,11 +389,11 @@ theorem to_callG {S : TransactionState} {ss : Substate} {g : Nat} (hfork : .shap
 abbrev sweepWord (message : Message fork) : U256 :=
   bitwiseShl 240#256 (bitwiseShr 240#256 (loadWord message.calldata 128 32))
 
-/-- After the call: the error word, then the enqueue when it is zero, or an error. -/
+/-- After the call: the error word, then the enqueue when it is zero, or an error with no output. -/
 theorem suffixG {S : TransactionState} {ss : Substate} {g : Nat} {f w : U256} {rd : ByteArray}
     (hfork : .shapella ≤ fork) (hgas : 135500 * storageGasScale fork + 4100 ≤ g) :
     HoareG fork (Known CODE message (109 + 141) [f] 2624 [(0, wordBytes w)] g S ss rd) fun z =>
-      (z.running = false ∧ (z.error = none → errWord f rd w = 0 ∧
+      (z.running = false ∧ (QuietFail z ∨ errWord f rd w = 0 ∧
         TailPost (message := message) S ss (sweepWord message) z)) ∨ Stuck z := by
   refine Triple.seq (pop_answerG relocated_validator hfork (by omega)) ?_
   intro evm hk
@@ -396,11 +401,11 @@ theorem suffixG {S : TransactionState} {ss : Substate} {g : Nat} {f w : U256} {r
   · refine Triple.seq (check_passesG (memory := evm.memory) hfork herr (by omega))
       (Triple.consequence (tailG hfork (Or.inr hk.2.1) (by omega)) (fun _ h => h) ?_) evm hk.1
     rintro z (⟨hr, hz⟩ | hz)
-    · exact .inl ⟨hr, fun _ => ⟨herr, hz⟩⟩
+    · exact .inl ⟨hr, .inr ⟨herr, hz⟩⟩
     · exact .inr hz
   · refine Triple.consequence (revert_checkG (memory := evm.memory) hfork herr (by omega))
       (fun _ h => h) ?_ evm hk.1
     rintro z ⟨hr, hz⟩
-    exact .inl ⟨hr, fun h => absurd h hz⟩
+    exact .inl ⟨hr, .inl hz⟩
 
 end PqRegistrationsFv.Validator

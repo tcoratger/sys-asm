@@ -35,7 +35,8 @@ variable {fork : Fork} {message : Message fork} {state : TransactionState} {subs
 /-- What the EIP's add function asks of the frame that ends a call, at any gas.
 
 - With no error: the EIP accepts, and the frame returns nothing, writes the queue and logs.
-- With an error: the state reads as at the start; the consumers of the frame drop its logs. -/
+- With an error: the state reads as at the start, and the output is empty.
+- The consumers of a frame with an error drop its logs. -/
 def AddSafe (add : Option ((U256 → U256) × ByteArray)) (message : Message fork)
     (state : TransactionState) (substate : Substate) {Meter : Type} [GasMeter Meter]
     (ended : Evm fork Meter) : Prop :=
@@ -46,7 +47,7 @@ def AddSafe (add : Option ((U256 → U256) × ByteArray)) (message : Message for
         ended.substate.logs = substate.logs.push
           { address := message.currentTarget, topics := [], data := data }
     | none => False) ∧
-  (ended.error ≠ none → TransactionState.ReadsAs ended.state state)
+  (ended.error ≠ none → TransactionState.ReadsAs ended.state state ∧ ended.output = .empty)
 
 /-- The add function of the validator contract on a message. -/
 abbrev addV (verdict : ByteArray → Bool) (message : Message fork) (state : TransactionState) :
@@ -110,7 +111,7 @@ theorem processMessage_frame {Meter : Type} [GasMeter Meter] [LawfulGasMeter Met
 /-- The frame that ends a message meets the safety of an add function, from its stopped frame.
 
 With no error, the stopped frame does what the add function says.
-With an error, the rollback gives back the state of the message.
+With an error, the rollback gives back the state of the message, and keeps the empty output.
 
 That holds for any lawful meter of gas. -/
 theorem addSafe_of_frame {add : Option ((U256 → U256) × ByteArray)} {Meter : Type} [GasMeter Meter]
@@ -125,7 +126,8 @@ theorem addSafe_of_frame {add : Option ((U256 → U256) × ByteArray)} {Meter : 
         stopped.output = .empty ∧ WritesStorage message.currentTarget store state stopped.state ∧
           stopped.substate.logs = substate.logs.push
             { address := message.currentTarget, topics := [], data := data }
-      | none => False) :
+      | none => False)
+    (hbad : stopped.error ≠ none → stopped.output = .empty) :
     AddSafe add message state substate ended.val := by
   have hb := blockState_processMessage hrun
   rw [hend] at hb ⊢
@@ -134,7 +136,6 @@ theorem addSafe_of_frame {add : Option ((U256 → U256) × ByteArray)} {Meter : 
     exact ⟨fun _ => hgood herr, fun h => absurd herr h⟩
   · have hsome : stopped.error.isSome = true := Option.isSome_iff_ne_none.mpr herr
     simp only [rollbackOnError, hsome, ite_true] at hb ⊢
-    refine ⟨fun h => absurd h herr, fun _ => ?_⟩
-    exact TransactionState.readsAs_restoreTxState hb
+    exact ⟨fun h => absurd h herr, fun _ => ⟨TransactionState.readsAs_restoreTxState hb, hbad herr⟩⟩
 
 end PqRegistrationsFv

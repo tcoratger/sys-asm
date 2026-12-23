@@ -285,7 +285,7 @@ theorem add_safe_validator_xmss_fork {effective : ByteArray → Bool}
       -- Take any frame that the message ends with.
       ended, processMessage fork message state substate meter held = .ok ended →
         -- With no error, the EIP accepts the call, and the frame made its writes and log.
-        -- With an error, the state reads as before the call.
+        -- With an error, the state reads as before the call, and the output is empty.
         AddSafe (addV effective message state) message state substate ended.val :=
   withForkMeter_of fun _ _ _ _ _ _ hrun =>
     add_safe_validator_xmss_meter hfork hcode hself hcaller hdata hver hpre hrun
@@ -418,7 +418,7 @@ theorem add_safe_builder_xmss_fork {effective : ByteArray → Bool}
       -- Take any frame that the message ends with.
       ended, processMessage fork message state substate meter held = .ok ended →
         -- With no error, the EIP accepts the call, and the frame made its writes and log.
-        -- With an error, the state reads as before the call.
+        -- With an error, the state reads as before the call, and the output is empty.
         AddSafe (addB effective message state) message state substate ended.val :=
   withForkMeter_of fun _ _ _ _ _ _ hrun =>
     add_safe_builder_xmss_meter hfork hcode hself hcaller hdata hver hpre hrun

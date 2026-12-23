@@ -4051,7 +4051,7 @@ fun {fork} add message state substate {Meter} [EthLib.Execution.Evm.GasMeter Met
           EthLib.Execution.Blocks.SystemContract.WritesStorage message.currentTarget store state ended.state ∧
             ended.substate.logs = substate.logs.push { address := message.currentTarget, topics := [], data := data }
       | none => False) ∧
-    (ended.error ≠ none → ended.state.ReadsAs state)
+    (ended.error ≠ none → ended.state.ReadsAs state ∧ ended.output = ByteArray.empty)
 -/
 #guard_msgs (whitespace := lax) in
 #print PqRegistrationsFv.AddSafe

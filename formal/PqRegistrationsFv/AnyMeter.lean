@@ -9,6 +9,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.CallStepMeter
 
 - A frame under a meter is seen through counters of arbitrarily large gas.
 - A counter triple monotone in gas carries to a run under the meter, up to a frame that it names.
+- Or the run fails quietly: it ends with an error and an empty output.
 - STATICCALL fails, skips its message, or resumes from it, whatever the meter.
 -/
 
@@ -95,6 +96,16 @@ theorem KnownAny.cofinal {k : Nat} {m : Evm fork M}
   fun b => ⟨b + k, Nat.le_add_right b k, meterReady_of_at (hk _).1 supported (.inr hpos), _,
     Nat.le_add_left k b, hk _⟩
 
+omit [GasMeter M] in
+/-- A frame that failed quietly: it ended with an error and an empty output. -/
+def QuietFail (s : Evm fork M) : Prop :=
+  s.error ≠ none ∧ s.output = .empty
+
+omit [GasMeter M] in
+/-- A frame with no error did not end with an error and an empty output. -/
+theorem not_quietFail {s : Evm fork M} (hok : s.error = none) : ¬QuietFail s :=
+  fun h => h.1 hok
+
 /-- A claim for every lawful meter holds for the meter that the fork runs. -/
 theorem withForkMeter_of {fork : Fork}
     {P : (Meter : Type) → [GasMeter Meter] → [LawfulGasMeter Meter] → Prop}
@@ -109,62 +120,53 @@ section Loop
 
 variable [LawfulGasMeter M] {bound : Nat} {runChild : MessageRunner fork M bound}
 
-/-- A run with no error, under a meter, through a counter triple over steps monotone in gas.
+/-- A run under a meter, through a counter triple over steps monotone in gas.
 
 The triple ends in a stopped frame of `Q`, a stuck frame, or a frame of `R`.
-The run ends as `Q` says, or it goes on from a frame of `R`, both under large counters. -/
+Unless the run ends with an error and an empty output, it ends as `Q` says.
+Or it goes on from a frame of `R`, both under large counters. -/
 theorem meter_step {P Q R : Evm fork Nat → Prop}
     (h : HoareG fork P fun z => (z.running = false ∧ Q z) ∨ Stuck z ∨ R z)
     {evm s : Evm fork M} (hp : Cofinal (fun z => MeterReady z ∧ P z) evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound)
     (hs : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     Cofinal Q s ∨ ∃ m, Cofinal R m ∧ ∃ within' : GasMeter.gasHeld m.gas ≤ bound,
       runFrame (step fork) (step_decreases fork) bound runChild m within' = .ok s := by
-  rcases runFrame_of_hoareG_until (Q := Q) (R := R) hp
-      (h.consequence (fun _ h => h) fun _ hz => hz.imp (fun hq => ⟨hq.1, fun _ => hq.2⟩) id)
-      hs with ⟨-, hq⟩ | ⟨m, -, hR, w, hm⟩
-  · exact .inl (hq hok)
+  rcases runFrame_of_hoareG_stops (Q := Q) (R := R) hp h hs with
+    ⟨-, quiet | hq⟩ | ⟨m, -, hR, w, hm⟩
+  · exact absurd quiet hok
+  · exact .inl hq
   · exact .inr ⟨m, hR, w, hm⟩
 
-/-- A run with no error, under a meter, through a triple that ends with an error or in `R`.
+/-- A run under a meter, through a triple that ends with an error and an empty output, or in `R`.
 
-The run goes on from a frame of `R` under large counters. -/
+Unless the run ends that way too, it goes on from a frame of `R` under large counters. -/
 theorem meter_next {P R : Evm fork Nat → Prop}
-    (h : HoareG fork P fun z => (z.running = false ∧ z.error ≠ none) ∨ Stuck z ∨ R z)
+    (h : HoareG fork P fun z => (z.running = false ∧ QuietFail z) ∨ Stuck z ∨ R z)
     {evm s : Evm fork M} (hp : Cofinal (fun z => MeterReady z ∧ P z) evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound)
     (hs : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     ∃ m, Cofinal R m ∧ ∃ within' : GasMeter.gasHeld m.gas ≤ bound,
       runFrame (step fork) (step_decreases fork) bound runChild m within' = .ok s := by
   rcases meter_step h hp within hs hok with hq | hm
   · obtain ⟨g, -, hq⟩ := hq 0
-    -- The counter frame keeps the error of `s`, which is none.
-    exact absurd hok hq
+    -- The counter frame keeps the error and the output of `s`.
+    exact absurd hq hok
   · exact hm
-
-/-- A run under a meter through a triple that ends with an error or a stuck frame has an error. -/
-theorem meter_fails {P : Evm fork Nat → Prop}
-    (h : HoareG fork P fun z => (z.running = false ∧ z.error ≠ none) ∨ Stuck z)
-    {evm s : Evm fork M} (hp : Cofinal (fun z => MeterReady z ∧ P z) evm)
-    (within : GasMeter.gasHeld evm.gas ≤ bound)
-    (hs : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok s) :
-    s.error ≠ none := fun hok => by
-  obtain ⟨_, hR, _⟩ := meter_next (R := fun _ => False)
-    (h.consequence (fun _ h => h) fun _ h => h.elim .inl fun h => .inr (.inl h)) hp within hs hok
-  obtain ⟨_, _, f⟩ := hR 0
-  exact f
 
 /-! ## A step that sends a message -/
 
-/-- A run with no error through a step that sends a message goes on from the resumed frame. -/
+/-- A run through a step that sends a message goes on from the resumed frame.
+
+That holds unless the run ends with an error and an empty output. -/
 theorem run_of_child {evm s caller : Evm fork M} {msg : Message fork}
     {resume : Evm fork M → Except EvmError (Evm fork M)} (running : evm.running = true)
     (sent : step fork evm = .ok (.child caller msg resume))
     (within : GasMeter.gasHeld evm.gas ≤ bound)
     (hs : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     ∃ lt child after, runChild caller msg lt = .ok child ∧ resume child.1 = .ok after ∧
       ∃ within' : GasMeter.gasHeld after.gas ≤ bound,
         runFrame (step fork) (step_decreases fork) bound runChild after within' = .ok s := by
@@ -180,7 +182,7 @@ theorem run_of_child {evm s caller : Evm fork M} {msg : Message fork}
       | false =>
         rw [runFrame_of_step_eq_child_error running sent lt hc hr ha] at hs
         cases hs
-        simp [exceptionalHalt] at hok
+        exact absurd ⟨by simp [exceptionalHalt], rfl⟩ hok
       | true =>
         rw [runFrame_of_step_eq_child_abort running sent lt hc hr ha] at hs
         cases hs
@@ -190,7 +192,7 @@ theorem run_of_child {evm s caller : Evm fork M} {msg : Message fork}
 
 /-! ## STATICCALL under any meter -/
 
-/-- STATICCALL along a route, under any meter, in a run that ends with no error.
+/-- STATICCALL along a route, under any meter, in a run that does not fail quietly.
 
 The run goes on from the frame after the call.
 With too deep a frame, the call sends no message.
@@ -206,7 +208,7 @@ theorem staticcall_run_meter {callee : Evm fork M → Message fork → Evm fork 
     (hroute : Routes fork evm.state calleeCode route)
     (within : GasMeter.gasHeld evm.gas ≤ bound)
     (hs : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     ∃ after, ((STACK_DEPTH_LIMIT < evm.message.depth + 1 ∧
         CallSkipped evm to i isz o osz rest route after) ∨
       ∃ caller msg child,
@@ -221,7 +223,7 @@ theorem staticcall_run_meter {callee : Evm fork M → Message fork → Evm fork 
     fails | ⟨deep, after, hcall, hskip⟩ | ⟨-, caller, msg, resume, hcall, hsend, hres⟩
   · -- The step fails, so the run ends with an error.
     rw [← hstep] at fails
-    exact absurd hok (error_ne_none_of_stepFails running fails hs)
+    exact absurd (failed_of_stepFails running fails hs) hok
   · -- One more frame is too deep, and the frame goes on with no message.
     rw [runFrame_of_step_eq_next running (hstep.trans hcall)] at hs
     exact ⟨after, .inl ⟨deep, hskip⟩, _, hs⟩
@@ -254,7 +256,7 @@ def Lands (evm : Evm fork M) (i isz o osz : U256) (rest : List U256) (after : Ev
         (extendMemory evm.memory.size [(i, isz), (o, osz)]).expandBy) o.toNat
         (out.extract 0 (min osz.toNat out.size)))
 
-/-- STATICCALL to an address of any code, under any meter, in a run that ends with no error.
+/-- STATICCALL to an address of any code, under any meter, in a run that does not fail quietly.
 
 The run goes on from a frame where the call lands. -/
 theorem staticcall_run_any_meter (hfork : .berlin ≤ fork)
@@ -264,7 +266,7 @@ theorem staticcall_run_any_meter (hfork : .berlin ≤ fork)
     (hst : evm.stack.val = asked :: to :: i :: isz :: o :: osz :: rest)
     (within : GasMeter.gasHeld evm.gas ≤ bound)
     (hs : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok s)
-    (hok : s.error = none) :
+    (hok : ¬QuietFail s) :
     ∃ after, Lands evm i isz o osz rest after ∧
       ∃ within' : GasMeter.gasHeld after.gas ≤ bound,
         runFrame (step fork) (step_decreases fork) bound runChild after within' = .ok s := by
@@ -291,7 +293,7 @@ theorem staticcall_run_any_meter (hfork : .berlin ≤ fork)
     -- The state lacks the code: the step fails.
     have fails := callStep_fails_of_getCode_error hfork hst' hcode
     rw [← hstep] at fails
-    exact absurd hok (error_ne_none_of_stepFails running fails hs)
+    exact absurd (failed_of_stepFails running fails hs) hok
   | ok calleeCode =>
     by_cases hdel : Fork.pectra ≤ fork ∧ ∃ d, delegatedAddress calleeCode = some d
     · obtain ⟨hp, d, hd⟩ := hdel
@@ -300,7 +302,7 @@ theorem staticcall_run_any_meter (hfork : .berlin ≤ fork)
         -- The state lacks the code of the delegate: the step fails.
         have fails := callStep_fails_of_missing hst' hcode hp hd hcd
         rw [← hstep] at fails
-        exact absurd hok (error_ne_none_of_stepFails running fails hs)
+        exact absurd (failed_of_stepFails running fails hs) hok
       | ok c' => exact along (route := some (d, c')) hcode ⟨hp, hd, hcd⟩
     · refine along (route := none) hcode fun hp => ?_
       cases hd : delegatedAddress calleeCode with

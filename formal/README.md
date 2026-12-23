@@ -37,7 +37,7 @@ From Glamsterdam, the results under the state gas meter, or under the meter of t
   The message is `keccak256(domain || chain id || first 88 bytes of input) || 0^8`.
 - **Safety.** A call that ends with no error is one that the EIP accepts, with its writes and log.
   - It holds under any gas meter, and for any gas, static flag, depth and value.
-  - A call that ends with an error leaves the state as it was.
+  - A call that ends with an error leaves the state as it was, and returns no output.
   - A static call always fails.
   - With no code at the verifier address, only a validator consolidation can succeed.
 - **Liveness.** With enough gas, a call never aborts.
@@ -103,8 +103,6 @@ They are `propext`, `Classical.choice` and `Quot.sound` at most.
 - **Transactions.** The theorems are about a message or a frame, not a whole transaction.
 - **Gas left.** On success, the add theorems fix the storage, the output and the logs.
   They do not fix the gas left, the accessed addresses or the refunds.
-- **Output of a failure.** With any gas, the output of a call that fails is not fixed.
-  With enough gas, a call that fails reverts with no output.
 - **Words.** The EIP computes slots with unbounded integers, and the code with 256-bit words.
   They agree while the queue holds fewer than about `2^254` requests.
 
