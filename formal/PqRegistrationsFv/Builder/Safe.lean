@@ -2,7 +2,7 @@ module
 
 public import PqRegistrationsFv.Builder.Add
 public import PqRegistrationsFv.WritesG
-public import PqRegistrationsFv.ProofOfPossessionAnyGas
+public import PqRegistrationsFv.ProofOfPossessionAnyMeter
 
 /-!
 # A call of the builder contract with any gas

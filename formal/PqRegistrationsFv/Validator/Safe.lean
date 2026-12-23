@@ -2,7 +2,7 @@ module
 
 public import PqRegistrationsFv.Validator.Add
 public import PqRegistrationsFv.WritesG
-public import PqRegistrationsFv.ProofOfPossessionAnyGas
+public import PqRegistrationsFv.ProofOfPossessionAnyMeter
 
 /-!
 # A call of the validator contract with any gas
