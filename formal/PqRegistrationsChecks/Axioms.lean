@@ -531,6 +531,12 @@ info: 'PqRegistrationsFv.Validator.runFrame_initcode_reverts_stateGas' depends o
 #print axioms PqRegistrationsFv.Validator.runFrame_initcode_reverts_stateGas
 
 /--
+info: 'PqRegistrationsFv.Validator.runFrame_factory_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.runFrame_factory_stateGas
+
+/--
 info: 'PqRegistrationsFv.Builder.processCreateMessage_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
@@ -547,3 +553,9 @@ info: 'PqRegistrationsFv.Builder.runFrame_initcode_reverts_stateGas' depends on 
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms PqRegistrationsFv.Builder.runFrame_initcode_reverts_stateGas
+
+/--
+info: 'PqRegistrationsFv.Builder.runFrame_factory_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.runFrame_factory_stateGas

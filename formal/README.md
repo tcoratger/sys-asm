@@ -48,6 +48,11 @@ Each theorem holds for both contracts, from Shapella on, with the rules of the f
 - `queueBounded_afterSystemCall`, `queueBounded_addValidator`, `queueBounded_addBuilder`: every call keeps the head of the queue at or before its tail.
   This discharges the hypothesis of the system call theorems from a zero storage.
 - `initcode_returns_code`, `initcode_reverts_of_value`: the initcode returns exactly the runtime code for 139 (validator) or 121 (builder) gas, and reverts on value for 20 gas.
+- `processCreateMessage_getAccountCode` before Glamsterdam, `processCreateMessage_getAccountCode_stateGas` from it: a creation that runs the initcode with no value deploys exactly the runtime code.
+  From Glamsterdam, under the state gas meter of EIP-8037, the meter pays exactly 247 (validator) or 211 (builder) execution gas and 836,910 or 729,810 state gas, the reservoir first.
+- `runFrame_initcode_reverts_stateGas`: under that meter, the initcode reverts on value for 20 gas and keeps its reservoir.
+- `runFrame_factory` before Glamsterdam, `runFrame_factory_stateGas` from it: a call to the factory of EIP-7997 with the salt and the initcode returns the EIP-8483 address, which then holds the runtime code.
+  From Glamsterdam, the meter at the end is exact, and the call uses the state gas of the new account (183,600, or none if the address holds a balance) and of the code.
 
 ## The verifier assumption
 
@@ -74,7 +79,7 @@ No build checks the two together yet:
 - **Excluded calls.** `spec_add` assumes a non-static call, code at the verifier address, no precompile there, a depth below 1,024 and enough gas.
   The EIP makes the excluded cases revert; the proof does not cover them.
 - **Gas used.** On success, `spec_add` fixes the storage, the output and the logs, not the gas left, the accessed addresses or the refunds.
-- **Deployment.** From Shapella to before Glamsterdam, the proof covers a call to the factory of EIP-7997 and the deposit of the code.
+- **Deployment.** From Shapella on, the proof covers a call to the factory of EIP-7997 and the deposit of the code: under one counter before Glamsterdam, under the state gas meter of EIP-8037 from it.
   It assumes the frame runs the code of the factory; it does not cover the transaction that sends the call.
 - **Words.** The EIP computes slots with unbounded integers and the code with 256-bit words.
   They agree while the queue holds fewer than about `2^254` requests.
