@@ -90,6 +90,32 @@ theorem low_step {P Q R : Evm fork Nat → Prop}
   · obtain ⟨m, within', rfl, hm⟩ := reaches_low hr k evm rfl within hs hok
     exact .inr ⟨m, hR, within', hm⟩
 
+/-- A run with no error through a triple that ends with an error, a stuck frame or a frame of `R`.
+
+The run goes on from a frame of `R`, with `k` less gas. -/
+theorem low_next {P R : Evm fork Nat → Prop}
+    (h : HoareG fork P fun z => (z.running = false ∧ z.error ≠ none) ∨ Stuck z ∨ R z)
+    {k : Nat} {evm s : Evm fork Nat} (hp : P (addGas k evm))
+    (within : GasMeter.gasHeld evm.gas ≤ bound)
+    (hs : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok s)
+    (hok : s.error = none) :
+    ∃ m, R (addGas k m) ∧ ∃ within' : GasMeter.gasHeld m.gas ≤ bound,
+      runFrame (step fork) (step_decreases fork) bound runChild m within' = .ok s := by
+  rcases low_step h hp within hs hok with hq | hm
+  · exact absurd hok (by simpa using hq)
+  · exact hm
+
+/-- A run with no error through a triple that ends with an error or a stuck frame is impossible. -/
+theorem low_fails {P : Evm fork Nat → Prop}
+    (h : HoareG fork P fun z => (z.running = false ∧ z.error ≠ none) ∨ Stuck z)
+    {k : Nat} {evm s : Evm fork Nat} (hp : P (addGas k evm))
+    (within : GasMeter.gasHeld evm.gas ≤ bound)
+    (hs : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok s) :
+    s.error ≠ none := fun hok => by
+  obtain ⟨_, hR, _⟩ := low_next (R := fun _ => False)
+    (h.consequence (fun _ h => h) fun _ h => h.elim .inl fun h => .inr (.inl h)) hp within hs hok
+  exact hR
+
 /-- A run that reaches a frame whose step fails ends with an error. -/
 theorem error_of_stepFails {evm s : Evm fork Nat} (running : evm.running = true)
     (fails : StepFails (step fork evm)) {within : GasMeter.gasHeld evm.gas ≤ bound}
