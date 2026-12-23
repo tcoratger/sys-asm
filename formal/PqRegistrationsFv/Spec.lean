@@ -171,7 +171,7 @@ def insertStateGas (fork : Fork) (original : U256 → U256) (words : List U256)
     (read : U256 → U256) : Int :=
   writesStateGas fork original (insertWrites words read) read
 
-/-- The storage after a block takes at most the maximum of requests from the head.
+/-- The storage after a block takes at most the given number of requests from the head.
 
 When the queue empties, the head and the tail go back to 0.
 
@@ -201,7 +201,9 @@ def afterSystemCall (max : Nat) (input : ByteArray) (read : U256 → U256) : U25
 
 An input returns nothing.
 
-No input returns the records of at most the maximum of requests from the head, in queue order.
+No input takes at most the given number of requests from the head, and returns their records.
+
+The records come in queue order.
 
 It follows the EIP when the head is not past the tail, which every write of the contracts keeps. -/
 def systemCallOutput (max : Nat) (record : (U256 → U256) → U256 → ByteArray) (input : ByteArray)

@@ -22,7 +22,7 @@ That proof shows that the verifier answers the leanXMSS verdict on the decoded c
 
 ## What is proved
 
-Each result holds for both contracts, from Shapella to Glamsterdam.
+Each result holds for both contracts from Shapella to Glamsterdam, unless its bullet says otherwise.
 EthLib runs one gas counter before Glamsterdam, and the state gas meter of EIP-8037 from it.
 So the results under one counter describe real execution before Glamsterdam.
 From Glamsterdam, the results under the state gas meter, or under the meter of the fork, do.
@@ -48,10 +48,15 @@ From Glamsterdam, the results under the state gas meter, or under the meter of t
   - A consolidation succeeds whatever the verifier address holds.
 - **State gas.** From Glamsterdam, a call that adds pays exactly the state gas of its writes.
   - It holds for any gas and any meter that the call starts from.
-  - A write pays 97,920 when its slot is zero now and was zero before the transaction.
-  - A write that clears such a slot refills that state gas, and every other write pays none.
+  - A write that sets a slot to a value other than zero pays 97,920,
+    when the slot was zero before the transaction and is zero now.
+  - A write that sets a slot back to zero refills that state gas,
+    when the slot was zero before the transaction and is not zero now.
+  - Every other write pays none.
   - So a call pays at most 6 times 97,920 (validator) or 5 times 97,920 (builder).
-  - A call that reverts pays no state gas, when its meter is one that enters a frame.
+  - A call that ends with an error pays no state gas: its state gas used is as at its start.
+  - That holds from a meter whose baseline is its reservoir,
+    and that has drawn no state gas from the gas left.
 - **System call.** A call from the system address does what the EIP says.
   - It holds for the frame, and for the system call of a block.
   - With input, it sets the inhibitor and returns nothing.

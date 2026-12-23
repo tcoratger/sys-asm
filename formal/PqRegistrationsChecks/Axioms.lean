@@ -713,6 +713,18 @@ info: 'PqRegistrationsFv.Builder.stateGas_le_safe_builder_from' depends on axiom
 #print axioms PqRegistrationsFv.Builder.stateGas_le_safe_builder_from
 
 /--
+info: 'PqRegistrationsFv.writeStateGas_eq' depends on axioms: [propext]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.writeStateGas_eq
+
+/--
+info: 'PqRegistrationsFv.stateGasUsed_processMessage_of_error_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.stateGasUsed_processMessage_of_error_from
+
+/--
 info: 'PqRegistrationsFv.writesStateGas.eq_1' does not depend on any axioms
 -/
 #guard_msgs (whitespace := lax) in
