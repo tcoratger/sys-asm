@@ -30,8 +30,9 @@ variable {fork : Fork} {message : Message fork} {state : TransactionState} {subs
 
 /-- The paths of a run with no error, from a frame of the contract under any meter.
 
-The run passes the value and the inhibitor, then either reaches GAS before the call with the
-calldata of the check in memory, or is a consolidation that the enqueue ends. -/
+The run passes the value and the inhibitor.
+It then reaches GAS before the call, with the calldata of the check in memory.
+Or it is a consolidation, which the enqueue ends. -/
 theorem frame_paths_meter {S : TransactionState} {ss : Substate} {meter : Meter} {bound : Nat}
     {runChild : MessageRunner fork Meter bound} {s : Evm fork Meter}
     {within : GasMeter.gasHeld meter ≤ bound}
@@ -113,8 +114,7 @@ theorem suffix_meter {S : TransactionState} {ss : Substate} {rd : ByteArray} {f 
   · obtain ⟨_, -, hf⟩ := hf 0
     exact hf.elim
 
-/-- A run with no error, from a frame of the contract under any meter, is in a frame that may
-write. -/
+/-- Under any meter, a run with no error from a frame of the contract is in a writable frame. -/
 theorem frame_static_meter {S : TransactionState} {ss : Substate} {meter : Meter} {bound : Nat}
     {runChild : MessageRunner fork Meter bound} {s : Evm fork Meter}
     {within : GasMeter.gasHeld meter ≤ bound}
@@ -133,7 +133,8 @@ theorem frame_static_meter {S : TransactionState} {ss : Substate} {meter : Meter
 
 /-- A run with no error, from a frame of the contract under any meter, does what the EIP says.
 
-The verifier address holds the verifier or no code, and no precompile answers in its place. -/
+The verifier address holds the verifier, assumed to answer its verdict, or no code.
+No precompile answers in its place. -/
 theorem frame_safe_meter {verdict effective : ByteArray → Bool} {S : TransactionState}
     {ss : Substate} {meter : Meter} {bound : Nat} {s : Evm fork Meter}
     {within : GasMeter.gasHeld meter ≤ bound}
@@ -207,12 +208,12 @@ theorem frame_safe_meter {verdict effective : ByteArray → Bool} {S : Transacti
       exact WritesStorage.trans ⟨fun _ => rfl, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩ hwr
     · exact hlogs.trans (by rw [hl1, log_consolidation h128])
 
-/-! ## T1: safety under any meter -/
+/-! ## Safety under any meter -/
 
-/-- **T1, validator, any meter.** A call that ends with no error is one the EIP accepts.
+/-- **Under any meter, a call that ends with no error is one the EIP accepts.**
 
 Any lawful meter and start meter, any static flag, depth and value.
-The verifier address holds the verifier or no code. -/
+The verifier address holds the verifier, assumed to answer its verdict, or no code. -/
 theorem add_safe_validator_meter {verdict effective : ByteArray → Bool} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
@@ -224,14 +225,14 @@ theorem add_safe_validator_meter {verdict effective : ByteArray → Bool} {meter
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- CALLDATASIZE pushes the size of the input modulo `2^256`.
     (hdata : message.calldata.size < 2 ^ 256)
-    -- The verifier address holds the verifier, of verdict `verdict`, or no code.
+    -- The verifier address holds the verifier, with its verdict, or no code.
     (hver : VerifierAt state verdict effective)
     -- The verifier code answers its verdict when it ends with no error.
     (hV : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
       .ok Verifier.CODE → VerifierSound fork verdict)
     -- No precompile answers in place of the verifier.
     (hpre : NoPrecompileAtVerifier message)
-    -- The message ends with the frame `ended`.
+    -- The message ends with a frame.
     (hrun : processMessage fork message state substate meter held = .ok ended) :
     AddSafe (addV effective message state) message state substate ended.val := by
   obtain ⟨S, ss, stopped, within, hs, hend, hval⟩ :=
@@ -278,7 +279,7 @@ theorem original_validator_meter {verdict effective : ByteArray → Bool} {meter
 
 /-- A static call of the validator contract that ends has an error, under any meter.
 
-Nothing on the verifier. -/
+It assumes nothing of the verifier. -/
 theorem static_validator_meter {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (hfork : .shapella ≤ fork)
@@ -312,7 +313,7 @@ theorem noCode_validator_meter {meter : Meter} {held : GasMeter.gasHeld meter �
     (hpre : NoPrecompileAtVerifier message)
     (hrun : processMessage fork message state substate meter held = .ok ended)
     (hok : ended.val.error = none) :
-    message.calldata.size = 128 := by
+    message.calldata.size = 128 ∧ (message.calldata.extract 48 128).extract 0 32 = zeros 32 := by
   have hne : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash ≠
       .ok Verifier.CODE := by
     rw [hnone]
@@ -321,15 +322,18 @@ theorem noCode_validator_meter {meter : Meter} {held : GasMeter.gasHeld meter �
     simp [Verifier.CODE, Verifier.CODE_SIZE, NatCode.size_ofNat] at this
   have h := (add_safe_validator_meter (verdict := fun _ => false) hfork hcode hself hcaller hdata
     (Or.inr ⟨hnone, rfl⟩) (fun h => absurd h hne) hpre hrun).1 hok
-  refine Classical.byContradiction fun h128 => ?_
-  simp only [addV, addValidator, h128, ↓reduceIte, Bool.false_eq_true, ite_self] at h
+  -- With a verdict that rejects every proof, the add function accepts only a consolidation.
+  refine ⟨Classical.byContradiction fun h128 => ?_, Classical.byContradiction fun hzero => ?_⟩
+  · simp only [addV, addValidator, h128, ↓reduceIte, Bool.false_eq_true, ite_self] at h
+  · simp only [addV, addValidator, beq_iff_eq, hzero, ↓reduceIte, Bool.false_eq_true,
+      ite_self] at h
 
 /-! ## With one counter of gas -/
 
-/-- **T1, validator.** A call that ends with no error is one the EIP accepts, with its writes.
+/-- **A call that ends with no error is one the EIP accepts, with its writes.**
 
 Any start gas, static flag, depth and value.
-The verifier address holds the verifier or no code. -/
+The verifier address holds the verifier, assumed to answer its verdict, or no code. -/
 theorem add_safe_validator {verdict effective : ByteArray → Bool} {meter : Nat}
     {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Nat // GasMeter.gasHeld evm.gas ≤ message.gas }}
@@ -341,19 +345,19 @@ theorem add_safe_validator {verdict effective : ByteArray → Bool} {meter : Nat
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- CALLDATASIZE pushes the size of the input modulo `2^256`.
     (hdata : message.calldata.size < 2 ^ 256)
-    -- The verifier address holds the verifier, of verdict `verdict`, or no code.
+    -- The verifier address holds the verifier, with its verdict, or no code.
     (hver : VerifierAt state verdict effective)
     -- The verifier code answers its verdict when it ends with no error.
     (hV : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
       .ok Verifier.CODE → VerifierSound fork verdict)
     -- No precompile answers in place of the verifier.
     (hpre : NoPrecompileAtVerifier message)
-    -- The message ends with the frame `ended`.
+    -- The message ends with a frame.
     (hrun : processMessage fork message state substate meter held = .ok ended) :
     AddSafe (addV effective message state) message state substate ended.val :=
   add_safe_validator_meter hfork hcode hself hcaller hdata hver hV hpre hrun
 
-/-- A static call of the validator contract that ends has an error. Nothing on the verifier. -/
+/-- A static call of the contract that ends has an error, whatever the verifier. -/
 theorem static_validator {meter : Nat} {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Nat // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (hfork : .shapella ≤ fork)
@@ -375,12 +379,12 @@ theorem noCode_validator {meter : Nat} {held : GasMeter.gasHeld meter ≤ messag
     (hpre : NoPrecompileAtVerifier message)
     (hrun : processMessage fork message state substate meter held = .ok ended)
     (hok : ended.val.error = none) :
-    message.calldata.size = 128 :=
+    message.calldata.size = 128 ∧ (message.calldata.extract 48 128).extract 0 32 = zeros 32 :=
   noCode_validator_meter hfork hcode hself hcaller hdata hnone hpre hrun hok
 
 /-! ## With the meter of the fork -/
 
-/-- T1 for the meter that the fork runs: one counter before Glamsterdam, state gas from it. -/
+/-- Safety for the meter that the fork runs: one counter before Glamsterdam, state gas from it. -/
 theorem add_safe_validator_fork {verdict effective : ByteArray → Bool}
     (hfork : .shapella ≤ fork)
     (hcode : message.code = Validator.CODE) (hself : precompileAddress fork message = none)
@@ -407,8 +411,7 @@ theorem static_validator_fork (hfork : .shapella ≤ fork)
   withForkMeter_of fun _ _ _ _ _ _ hrun =>
     static_validator_meter hfork hcode hself hcaller hstatic hrun
 
-/-- With no code at the verifier, a call that ends with no error is a consolidation, under the
-meter that the fork runs. -/
+/-- With no code at the verifier, a call with no error is a consolidation, under the fork meter. -/
 theorem noCode_validator_fork (hfork : .shapella ≤ fork)
     (hcode : message.code = Validator.CODE) (hself : precompileAddress fork message = none)
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
@@ -417,7 +420,8 @@ theorem noCode_validator_fork (hfork : .shapella ≤ fork)
     (hpre : NoPrecompileAtVerifier message) :
     withForkMeter fork fun Meter => ∀ (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas)
       ended, processMessage fork message state substate meter held = .ok ended →
-        ended.val.error = none → message.calldata.size = 128 :=
+        ended.val.error = none →
+          message.calldata.size = 128 ∧ (message.calldata.extract 48 128).extract 0 32 = zeros 32 :=
   withForkMeter_of fun _ _ _ _ _ _ hrun hok =>
     noCode_validator_meter hfork hcode hself hcaller hdata hnone hpre hrun hok
 
