@@ -2,6 +2,7 @@ module
 
 public import PqRegistrationsFv.Constructor
 public import PqRegistrationsFv.Spec
+public import PqRegistrationsFv.CodeScan
 public import EthLib.Execution.Proofs.Evm.Logic.Deposit
 public import EthLib.Execution.Evm.Call.ContractAddress
 public import EthLib.Execution.Proofs.Evm.Eip7997Factory
@@ -61,16 +62,23 @@ It is the CREATE2 address of the factory, with the salt of EIP-8483 and the init
 theorem create2Address_eq :
     create2Address FACTORY_ADDRESS SALT INITCODE =
       VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS := by
+  -- The hash of the initcode reads its bytes on its number.
+  rw [create2Address, INITCODE, CodeScan.keccak256_ofNat]
   decide +kernel
 
 /-- The initcode passes the opcode check, which the state gas meter needs from Glamsterdam. -/
 theorem supportedCode_INITCODE : SupportedCode INITCODE = true := by
+  -- The check reads the opcodes on the number of the initcode.
+  simp only [SupportedCode, INITCODE, CodeScan.opcodePositions_ofNat, NatCode.byteAtOrZero_ofNat]
   decide +kernel
 
 /-- The runtime code is not the empty code, as its hash is not the hash of no bytes. -/
 theorem keccak256_CODE_ne : keccak256 CODE ≠ EMPTY_CODE_HASH := by
   change (keccak256 CODE : Vector UInt8 32) ≠ keccak256 .empty
-  decide +kernel
+  -- The hash of the code reads its bytes on its number, and the two hashes differ as arrays.
+  rw [CODE, CodeScan.keccak256_ofNat]
+  intro h
+  exact absurd (congrArg Vector.toArray h) (by decide +kernel)
 
 /-- **A creation of the validator contract.**
 
@@ -197,7 +205,13 @@ theorem loadWord_calldata : loadWord (wordBytes SALT ++ INITCODE) 0 32 = SALT :=
 
 /-- The rest is the initcode. -/
 theorem extract_calldata : (wordBytes SALT ++ INITCODE).extract 32 597 = INITCODE := by
-  decide +kernel
+  -- The salt takes 32 bytes and the initcode 565, so the slice past the salt is the initcode.
+  have hsalt : (wordBytes SALT).size = 32 := by decide +kernel
+  have hinit : INITCODE.size = 565 := NatCode.size_ofNat _ _
+  have h := ByteArray.extract_append_size_add (a := wordBytes SALT) (b := INITCODE) (i := 0)
+    (j := INITCODE.size)
+  rw [ByteArray.extract_zero_size, hsalt, hinit] at h
+  exact h
 
 /-- **The factory deploys the validator contract at its EIP-8483 address.**
 
@@ -293,16 +307,23 @@ It is the CREATE2 address of the factory, with the salt of EIP-8483 and the init
 theorem create2Address_eq :
     create2Address FACTORY_ADDRESS SALT INITCODE =
       BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS := by
+  -- The hash of the initcode reads its bytes on its number.
+  rw [create2Address, INITCODE, CodeScan.keccak256_ofNat]
   decide +kernel
 
 /-- The initcode passes the opcode check, which the state gas meter needs from Glamsterdam. -/
 theorem supportedCode_INITCODE : SupportedCode INITCODE = true := by
+  -- The check reads the opcodes on the number of the initcode.
+  simp only [SupportedCode, INITCODE, CodeScan.opcodePositions_ofNat, NatCode.byteAtOrZero_ofNat]
   decide +kernel
 
 /-- The runtime code is not the empty code, as its hash is not the hash of no bytes. -/
 theorem keccak256_CODE_ne : keccak256 CODE ≠ EMPTY_CODE_HASH := by
   change (keccak256 CODE : Vector UInt8 32) ≠ keccak256 .empty
-  decide +kernel
+  -- The hash of the code reads its bytes on its number, and the two hashes differ as arrays.
+  rw [CODE, CodeScan.keccak256_ofNat]
+  intro h
+  exact absurd (congrArg Vector.toArray h) (by decide +kernel)
 
 /-- **A creation of the builder contract.**
 
@@ -429,7 +450,13 @@ theorem loadWord_calldata : loadWord (wordBytes SALT ++ INITCODE) 0 32 = SALT :=
 
 /-- The rest is the initcode. -/
 theorem extract_calldata : (wordBytes SALT ++ INITCODE).extract 32 527 = INITCODE := by
-  decide +kernel
+  -- The salt takes 32 bytes and the initcode 495, so the slice past the salt is the initcode.
+  have hsalt : (wordBytes SALT).size = 32 := by decide +kernel
+  have hinit : INITCODE.size = 495 := NatCode.size_ofNat _ _
+  have h := ByteArray.extract_append_size_add (a := wordBytes SALT) (b := INITCODE) (i := 0)
+    (j := INITCODE.size)
+  rw [ByteArray.extract_zero_size, hsalt, hinit] at h
+  exact h
 
 /-- **The factory deploys the builder contract at its EIP-8483 address.**
 

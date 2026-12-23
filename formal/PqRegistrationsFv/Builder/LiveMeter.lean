@@ -1,6 +1,7 @@
 module
 
 public import PqRegistrationsFv.LiveMeter
+public import PqRegistrationsFv.CodeScan
 public import PqRegistrationsFv.Builder.Live
 
 /-!
@@ -227,6 +228,8 @@ theorem ok_iff_accepts_builder_meter
 
 Its one call is STATICCALL, and it has no creation and no SELFDESTRUCT. -/
 theorem ledgerCode_CODE : LedgerCode CODE = true := by
+  -- The check reads the opcodes on the number of the code.
+  simp only [LedgerCode, CODE, CodeScan.opcodePositions_ofNat, NatCode.byteAtOrZero_ofNat]
   decide +kernel
 
 /-- A call that the builder add function accepts stores the four words of its request.

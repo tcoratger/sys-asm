@@ -347,6 +347,11 @@ theorem toAddressMasked_verifier :
       LEANXMSS_VERIFIER_ADDRESS := by
   decide +kernel
 
+/-- The code of the verifier is no delegation indicator, as it does not have 23 bytes. -/
+theorem delegatedAddress_verifier : delegatedAddress Verifier.CODE = none := by
+  simp [delegatedAddress, isValidDelegation, Verifier.CODE, Verifier.CODE_SIZE, NatCode.size_ofNat,
+    DELEGATION_SIZE]
+
 /-- The calldata of the call, from memory that holds the bytes of the check, grown by 32. -/
 theorem calldata_of_callBytes {memory pk sig : ByteArray} {m : U256} (hpk : pk.size = 40)
     (hsig : sig.size = 2264) (hsize : memory.size = 2592)
@@ -436,7 +441,7 @@ theorem pop_callOn {verdict : ByteArray → Bool} {pk sig : ByteArray} {m : U256
     (by evm_codeR h [POP_BLOCK, POP_NUMBER, POP_FIXED])
     (ofByte_of_decode rfl (Nat.le_trans (by decide) hfork)) instruction_staticcall
     (messageInstruction_staticcall (Nat.le_trans (by decide) hfork))
-    (by rw [toAddressMasked_verifier]; exact hcode) (fun _ => by decide +kernel) hdepth
+    (by rw [toAddressMasked_verifier]; exact hcode) (fun _ => delegatedAddress_verifier) hdepth
     (by rw [hext]; simp only [routeCost]; omega)
   -- The message that the call sends is one to the verifier.
   have hsends : ∀ caller msg, CallSends .staticcall message memory gas state substate

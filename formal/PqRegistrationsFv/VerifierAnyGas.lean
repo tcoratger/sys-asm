@@ -1,6 +1,7 @@
 module
 
 public import PqRegistrationsFv.Verifier
+public import PqRegistrationsFv.CodeScan
 public import EthLib.Execution.Proofs.Evm.Logic.MeterFrame
 public import EthLib.Execution.Proofs.Evm.Logic.LessGas
 
@@ -91,6 +92,9 @@ def VerifierSpecG (fork : Fork) (verdict : ByteArray → Bool) (B : Nat) : Prop 
 
 /-- The code of the verifier passes the check of the state gas meter. -/
 theorem supportedCode_verifier : SupportedCode Verifier.CODE = true := by
+  -- The check reads the opcodes on the number of the code.
+  simp only [SupportedCode, Verifier.CODE, CodeScan.opcodePositions_ofNat,
+    NatCode.byteAtOrZero_ofNat]
   decide +kernel
 
 /-- From the obligation over steps monotone in gas, the assumption on the code holds. -/
