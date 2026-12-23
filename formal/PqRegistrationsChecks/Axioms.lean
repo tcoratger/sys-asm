@@ -235,3 +235,45 @@ info: 'PqRegistrationsFv.Builder.add_safe_builder_xmss' depends on axioms: [prop
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Builder.add_safe_builder_xmss
+
+/--
+info: 'PqRegistrationsFv.Validator.spec_add_xmss_live' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.spec_add_xmss_live
+
+/--
+info: 'PqRegistrationsFv.Builder.spec_add_xmss_live' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.spec_add_xmss_live
+
+/--
+info: 'PqRegistrationsFv.Validator.add_live_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.add_live_validator
+
+/--
+info: 'PqRegistrationsFv.Builder.add_live_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.add_live_builder
+
+/--
+info: 'PqRegistrationsFv.Validator.ok_iff_accepts_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.ok_iff_accepts_validator
+
+/--
+info: 'PqRegistrationsFv.Builder.ok_iff_accepts_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.ok_iff_accepts_builder
+
+/--
+info: 'PqRegistrationsFv.Validator.consolidation_live' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.consolidation_live
