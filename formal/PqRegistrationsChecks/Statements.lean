@@ -1982,6 +1982,144 @@ info: @PqRegistrationsFv.Builder.stateGas_le_builder : ∀ {fork : EthLib.Base.F
 #check @PqRegistrationsFv.Builder.stateGas_le_builder
 
 /--
+info: @PqRegistrationsFv.Validator.add_stateGas_safe_validator_meter : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate} {verdict effective : ByteArray → Bool}
+  {held :
+    EthLib.Execution.Evm.GasMeter.gasHeld (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ≤
+      message.gas}
+  {ended : { evm // EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }},
+  EthLib.Base.Fork.glamsterdam ≤ fork →
+    message.code = PqRegistrationsFv.Validator.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.calldata.size < 2 ^ 256 →
+            PqRegistrationsFv.VerifierAt state verdict effective →
+              (state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                    Except.ok PqRegistrationsFv.Verifier.CODE →
+                  PqRegistrationsFv.VerifierSound fork verdict) →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  EthLib.Execution.Evm.processMessage fork message state substate
+                        (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) held =
+                      Except.ok ended →
+                    (↑ended).error = none →
+                      (↑ended).gas.stateGasUsed =
+                        PqRegistrationsFv.insertStateGas fork (PqRegistrationsFv.originalOf state message.currentTarget)
+                          (PqRegistrationsFv.validatorRequestWords message.caller message.calldata)
+                          (EthLib.Execution.Blocks.SystemContract.storageOf state message.currentTarget)
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.add_stateGas_safe_validator_meter
+
+/--
+info: @PqRegistrationsFv.Builder.add_stateGas_safe_builder_meter : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate} {verdict effective : ByteArray → Bool}
+  {held :
+    EthLib.Execution.Evm.GasMeter.gasHeld (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ≤
+      message.gas}
+  {ended : { evm // EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }},
+  EthLib.Base.Fork.glamsterdam ≤ fork →
+    message.code = PqRegistrationsFv.Builder.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.calldata.size < 2 ^ 256 →
+            PqRegistrationsFv.VerifierAt state verdict effective →
+              (state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                    Except.ok PqRegistrationsFv.Verifier.CODE →
+                  PqRegistrationsFv.VerifierSound fork verdict) →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  EthLib.Execution.Evm.processMessage fork message state substate
+                        (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) held =
+                      Except.ok ended →
+                    (↑ended).error = none →
+                      (↑ended).gas.stateGasUsed =
+                        PqRegistrationsFv.insertStateGas fork (PqRegistrationsFv.originalOf state message.currentTarget)
+                          (PqRegistrationsFv.builderWords message.caller (message.calldata.extract 0 48)
+                            (message.calldata.extract 48 88))
+                          (EthLib.Execution.Blocks.SystemContract.storageOf state message.currentTarget)
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.add_stateGas_safe_builder_meter
+
+/--
+info: @PqRegistrationsFv.Validator.stateGas_le_safe_validator : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate} {verdict effective : ByteArray → Bool}
+  {held :
+    EthLib.Execution.Evm.GasMeter.gasHeld (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ≤
+      message.gas}
+  {ended : { evm // EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }},
+  EthLib.Base.Fork.glamsterdam ≤ fork →
+    message.code = PqRegistrationsFv.Validator.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.calldata.size < 2 ^ 256 →
+            PqRegistrationsFv.VerifierAt state verdict effective →
+              (state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                    Except.ok PqRegistrationsFv.Verifier.CODE →
+                  PqRegistrationsFv.VerifierSound fork verdict) →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  EthLib.Execution.Evm.processMessage fork message state substate
+                        (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) held =
+                      Except.ok ended →
+                    (↑ended).error = none →
+                      (↑ended).gas.stateGasUsed ≤
+                          ↑EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS *
+                            ↑{slot ∈
+                                    PqRegistrationsFv.writtenSlots
+                                      (PqRegistrationsFv.insertWrites
+                                        (PqRegistrationsFv.validatorRequestWords message.caller message.calldata)
+                                        (EthLib.Execution.Blocks.SystemContract.storageOf state
+                                          message.currentTarget)) |
+                                  PqRegistrationsFv.originalOf state message.currentTarget slot = 0 ∧
+                                    EthLib.Execution.Blocks.SystemContract.storageOf state message.currentTarget slot =
+                                      0}.card ∧
+                        (↑ended).gas.stateGasUsed ≤ 6 * ↑EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Validator.stateGas_le_safe_validator
+
+/--
+info: @PqRegistrationsFv.Builder.stateGas_le_safe_builder : ∀ {fork : EthLib.Base.Fork}
+  {message : EthLib.Execution.Evm.Message fork} {state : EthLib.Execution.State.TransactionState}
+  {substate : EthLib.Execution.Evm.Substate} {verdict effective : ByteArray → Bool}
+  {held :
+    EthLib.Execution.Evm.GasMeter.gasHeld (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) ≤
+      message.gas}
+  {ended : { evm // EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ message.gas }},
+  EthLib.Base.Fork.glamsterdam ≤ fork →
+    message.code = PqRegistrationsFv.Builder.CODE →
+      EthLib.Execution.Evm.precompileAddress fork message = none →
+        message.caller ≠ EthLib.Execution.Evm.SYSTEM_ADDRESS →
+          message.calldata.size < 2 ^ 256 →
+            PqRegistrationsFv.VerifierAt state verdict effective →
+              (state.getCode (state.getAccount PqRegistrationsFv.LEANXMSS_VERIFIER_ADDRESS).codeHash =
+                    Except.ok PqRegistrationsFv.Verifier.CODE →
+                  PqRegistrationsFv.VerifierSound fork verdict) →
+                PqRegistrationsFv.NoPrecompileAtVerifier message →
+                  EthLib.Execution.Evm.processMessage fork message state substate
+                        (EthLib.Execution.Evm.GasMeter.start message.gas message.reservoir) held =
+                      Except.ok ended →
+                    (↑ended).error = none →
+                      (↑ended).gas.stateGasUsed ≤
+                          ↑EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS *
+                            ↑{slot ∈
+                                    PqRegistrationsFv.writtenSlots
+                                      (PqRegistrationsFv.insertWrites
+                                        (PqRegistrationsFv.builderWords message.caller (message.calldata.extract 0 48)
+                                          (message.calldata.extract 48 88))
+                                        (EthLib.Execution.Blocks.SystemContract.storageOf state
+                                          message.currentTarget)) |
+                                  PqRegistrationsFv.originalOf state message.currentTarget slot = 0 ∧
+                                    EthLib.Execution.Blocks.SystemContract.storageOf state message.currentTarget slot =
+                                      0}.card ∧
+                        (↑ended).gas.stateGasUsed ≤ 5 * ↑EthLib.Execution.Evm.GasCosts.STORAGE_SET_STATE_GAS
+-/
+#guard_msgs (whitespace := lax) in
+#check @PqRegistrationsFv.Builder.stateGas_le_safe_builder
+
+/--
 info: PqRegistrationsFv.writesStateGas.eq_1 : ∀ (fork : EthLib.Base.Fork) (original x : EthLib.Base.U256 → EthLib.Base.U256),
   PqRegistrationsFv.writesStateGas fork original [] x = 0
 -/

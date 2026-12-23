@@ -513,6 +513,30 @@ info: 'PqRegistrationsFv.Builder.stateGas_le_builder' depends on axioms: [propex
 #print axioms PqRegistrationsFv.Builder.stateGas_le_builder
 
 /--
+info: 'PqRegistrationsFv.Validator.add_stateGas_safe_validator_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.add_stateGas_safe_validator_meter
+
+/--
+info: 'PqRegistrationsFv.Builder.add_stateGas_safe_builder_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.add_stateGas_safe_builder_meter
+
+/--
+info: 'PqRegistrationsFv.Validator.stateGas_le_safe_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.stateGas_le_safe_validator
+
+/--
+info: 'PqRegistrationsFv.Builder.stateGas_le_safe_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.stateGas_le_safe_builder
+
+/--
 info: 'PqRegistrationsFv.Validator.processCreateMessage_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in

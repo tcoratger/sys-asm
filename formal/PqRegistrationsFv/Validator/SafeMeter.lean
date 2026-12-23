@@ -9,6 +9,7 @@ public import PqRegistrationsFv.Validator.SystemCall
 - The segments of the add path, seen through large counters, carry to a run under the meter.
 - A call that ends with no error is one that the EIP accepts, with its writes and its log.
 - So it holds for the meter of every fork, the state gas meter from Glamsterdam included.
+- Such a call also keeps the words of storage before the transaction.
 -/
 
 @[expose] public section
@@ -149,7 +150,8 @@ theorem frame_safe_meter {verdict effective : ByteArray → Bool} {S : Transacti
     | some (store, data) =>
       s.output = .empty ∧ WritesStorage message.currentTarget store S s.state ∧
         s.substate.logs = ss.logs.push
-          { address := message.currentTarget, topics := [], data := data }
+          { address := message.currentTarget, topics := [], data := data } ∧
+        s.state.getStorageOriginal = S.getStorageOriginal
     | none => False := by
   obtain ⟨hv, hinh, ss1, hl1, hpath⟩ := frame_paths_meter hfork hcode hcaller hs hok
   have hrest : addV effective message S =
@@ -184,23 +186,23 @@ theorem frame_safe_meter {verdict effective : ByteArray → Bool} {S : Transacti
         (state := S.recordStorageRead message.currentTarget (U256.toBeBytes 0))
         relocated_validator hfork (size_bufferRead _ _ _) (size_bufferRead _ _ _) hver hV hpre hk w'
         hs' hok
-    obtain ⟨herr, -, -, hout, hwr, hlogs⟩ := suffix_meter hfork hk2 w2 hs2 hok
+    obtain ⟨herr, -, -, hout, hwr, hlogs, horig⟩ := suffix_meter hfork hk2 w2 hs2 hok
     obtain ⟨hacc, rfl, hl2⟩ := hgood herr
     have hc : ((message.calldata.extract 48 128).extract 0 32 == zeros 32) = false :=
       Bool.eq_false_iff.mpr fun h => hw ((consolidation_iff (by omega)).mp h)
     simp only [h2394, ↓reduceIte, hc, Bool.false_eq_true]
     rw [← pop_calldata_validator (domain := VALIDATOR_POP_DOMAIN) h2394]
     simp only [hacc, ↓reduceIte]
-    refine ⟨hout, ?_, ?_⟩
+    refine ⟨hout, ?_, ?_, horig⟩
     · rw [← words_registration h2394]
       exact WritesStorage.trans ⟨fun _ => rfl, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩ hwr
     · refine hlogs.trans ?_
       rw [hl2, hl1, log_registration h2394]
   · -- A consolidation: the enqueue with no sweep threshold.
     have h128 : message.calldata.size = 128 := (xor_size (by decide) hdata).mp h2
-    obtain ⟨-, -, hout, hwr, hlogs⟩ := ht
+    obtain ⟨-, -, hout, hwr, hlogs, horig⟩ := ht
     simp only [h128, ↓reduceIte, (consolidation_iff (by omega)).mpr hw]
-    refine ⟨hout, ?_, ?_⟩
+    refine ⟨hout, ?_, ?_, horig⟩
     · rw [← words_consolidation h128]
       exact WritesStorage.trans ⟨fun _ => rfl, fun _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩ hwr
     · exact hlogs.trans (by rw [hl1, log_consolidation h128])
@@ -236,7 +238,43 @@ theorem add_safe_validator_meter {verdict effective : ByteArray → Bool} {meter
     processMessage_frame (Nat.le_trans (by decide) hfork) hself hrun
   refine addSafe_of_frame hrun hend fun hok => ?_
   obtain ⟨rfl, rfl⟩ := hval (frame_paths_meter hfork hcode hcaller hs hok).1
-  exact frame_safe_meter hfork hcode hcaller hdata hver hV hpre hs hok
+  have h := frame_safe_meter hfork hcode hcaller hdata hver hV hpre hs hok
+  generalize addV effective message S = add at h ⊢
+  rcases add with _ | ⟨store, data⟩
+  · exact h
+  · exact ⟨h.1, h.2.1, h.2.2.1⟩
+
+/-- A call that ends with no error keeps the words of storage before the transaction.
+
+That holds under any meter, with the verifier or no code at the verifier address. -/
+theorem original_validator_meter {verdict effective : ByteArray → Bool} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    (hfork : .shapella ≤ fork)
+    (hcode : message.code = Validator.CODE) (hself : precompileAddress fork message = none)
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    (hdata : message.calldata.size < 2 ^ 256)
+    (hver : VerifierAt state verdict effective)
+    (hV : state.getCode (state.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash =
+      .ok Verifier.CODE → VerifierSound fork verdict)
+    (hpre : NoPrecompileAtVerifier message)
+    (hrun : processMessage fork message state substate meter held = .ok ended)
+    (hok : ended.val.error = none) :
+    ended.val.state.getStorageOriginal = state.getStorageOriginal := by
+  obtain ⟨S, ss, stopped, within, hs, hend, hval⟩ :=
+    processMessage_frame (Nat.le_trans (by decide) hfork) hself hrun
+  rw [hend] at hok ⊢
+  -- With no error, the rollback keeps the frame.
+  have hok' : stopped.error = none := by
+    unfold rollbackOnError at hok
+    split at hok <;> exact hok
+  simp only [rollbackOnError, hok', Option.isSome_none, Bool.false_eq_true, ite_false]
+  obtain ⟨rfl, rfl⟩ := hval (frame_paths_meter hfork hcode hcaller hs hok').1
+  have h := frame_safe_meter hfork hcode hcaller hdata hver hV hpre hs hok'
+  generalize addV effective message S = add at h
+  rcases add with _ | ⟨store, data⟩
+  · exact h.elim
+  · exact h.2.2.2
 
 /-- A static call of the validator contract that ends has an error, under any meter.
 
