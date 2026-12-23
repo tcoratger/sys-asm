@@ -20,8 +20,8 @@ The EIP is read at commit [`abd1963`](https://github.com/ethereum/EIPs/blob/abd1
 - `Validator/Add.lean`, `Builder/Add.lean`, `Validator/SystemCall.lean`, `Builder/SystemCall.lean`, `Constructor.lean` and `Bounded.lean`: the theorems.
 
 The other files are the proof.
-[`Checks/Statements.lean`](Checks/Statements.lean) pins the statements and the definitions they use, so an edit to any of them fails the build.
-[`Checks/Axioms.lean`](Checks/Axioms.lean) pins their axioms: `propext`, `Classical.choice` and `Quot.sound` at most.
+[`PqRegistrationsChecks/Statements.lean`](PqRegistrationsChecks/Statements.lean) pins the statements and the definitions they use, so an edit to any of them fails the build.
+[`PqRegistrationsChecks/Axioms.lean`](PqRegistrationsChecks/Axioms.lean) pins their axioms: `propext`, `Classical.choice` and `Quot.sound` at most.
 
 ## Theorems
 

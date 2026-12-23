@@ -178,13 +178,14 @@ theorem head (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hvalue : message.val
           (state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) ss returnData evm := by
   have hc' := EthLib.Execution.Blocks.SystemContract.equal_SYSTEM_ADDRESS_of_ne hcaller
   iterate 9 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
-  have hp := EthLib.Execution.Blocks.SystemContract.sloadPrice_le (decide (U256.toBeBytes 0 ∉
-    substate.accessedStorageKeys.getD message.currentTarget ∅))
+  have hp := EthLib.Execution.Blocks.SystemContract.sloadPrice_le (AccessKind.of (U256.toBeBytes 0)
+    (substate.accessedStorageKeys.getD message.currentTarget ∅))
   refine Triple.seq (sload (Nat.le_trans (by decide) hfork)
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) rfl
     (by omega)) ?_
-  generalize (if decide (U256.toBeBytes 0 ∉
-    substate.accessedStorageKeys.getD message.currentTarget ∅) then 2100 else 100) = price at hp ⊢
+  generalize (if AccessKind.of (U256.toBeBytes 0)
+    (substate.accessedStorageKeys.getD message.currentTarget ∅) = .cold then 2100 else 100) = price
+    at hp ⊢
   have hne : equal
       115792089237316195423570985008687907853269984665640564039457584007913129639935#256
       (state.getStorage message.currentTarget (U256.toBeBytes 0)) = 0 :=
@@ -211,13 +212,14 @@ theorem revert_inhibitor (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hvalue :
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) (Answer state none) := by
   have hc' := EthLib.Execution.Blocks.SystemContract.equal_SYSTEM_ADDRESS_of_ne hcaller
   iterate 9 evm_step [CODE, CODE_NUMBER, CODE_SIZE]
-  have hp := EthLib.Execution.Blocks.SystemContract.sloadPrice_le (decide (U256.toBeBytes 0 ∉
-    substate.accessedStorageKeys.getD message.currentTarget ∅))
+  have hp := EthLib.Execution.Blocks.SystemContract.sloadPrice_le (AccessKind.of (U256.toBeBytes 0)
+    (substate.accessedStorageKeys.getD message.currentTarget ∅))
   refine Triple.seq (sload (Nat.le_trans (by decide) hfork)
     (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) (by evm_code [CODE, CODE_NUMBER, CODE_SIZE]) rfl
     (by omega)) ?_
-  generalize (if decide (U256.toBeBytes 0 ∉
-    substate.accessedStorageKeys.getD message.currentTarget ∅) then 2100 else 100) = price at hp ⊢
+  generalize (if AccessKind.of (U256.toBeBytes 0)
+    (substate.accessedStorageKeys.getD message.currentTarget ∅) = .cold then 2100 else 100) = price
+    at hp ⊢
   have hne : equal
       115792089237316195423570985008687907853269984665640564039457584007913129639935#256
       (state.getStorage message.currentTarget (U256.toBeBytes 0)) ≠ 0 := by

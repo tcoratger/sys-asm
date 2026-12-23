@@ -73,11 +73,7 @@ theorem initcode_returns_code (hfork : .shapella ≤ fork) (hv : message.value =
   refine Triple.seq (codecopy_known (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])
     (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) (by decide) (by
       evm_mem
-      simp only [Nat.ceilDiv]
-      evm_mem
       omega)) ?_
-  evm_tidyK
-  simp only [Nat.ceilDiv]
   evm_tidyK
   evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
   -- The return of the 547 bytes of memory, which are the runtime code.
@@ -161,11 +157,7 @@ theorem initcode_returns_code (hfork : .shapella ≤ fork) (hv : message.value =
   refine Triple.seq (codecopy_known (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])
     (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) (by decide) (by
       evm_mem
-      simp only [Nat.ceilDiv]
-      evm_mem
       omega)) ?_
-  evm_tidyK
-  simp only [Nat.ceilDiv]
   evm_tidyK
   evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
   -- The return of the 477 bytes of memory, which are the runtime code.
