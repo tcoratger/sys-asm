@@ -619,3 +619,107 @@ info: 'PqRegistrationsFv.Builder.runFrame_factory_stateGas' depends on axioms: [
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms PqRegistrationsFv.Builder.runFrame_factory_stateGas
+
+/--
+info: 'PqRegistrationsFv.toList_verifyCalldata' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.toList_verifyCalldata
+
+/--
+info: 'PqRegistrationsFv.answer_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.answer_eq
+
+/--
+info: 'PqRegistrationsFv.Validator.add_live_validator_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.add_live_validator_from
+
+/--
+info: 'PqRegistrationsFv.Builder.add_live_builder_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.add_live_builder_from
+
+/--
+info: 'PqRegistrationsFv.Validator.ok_iff_accepts_validator_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.ok_iff_accepts_validator_from
+
+/--
+info: 'PqRegistrationsFv.Builder.ok_iff_accepts_builder_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.ok_iff_accepts_builder_from
+
+/--
+info: 'PqRegistrationsFv.Validator.consolidation_live_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.consolidation_live_from
+
+/--
+info: 'PqRegistrationsFv.Validator.add_stateGas_validator_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.add_stateGas_validator_from
+
+/--
+info: 'PqRegistrationsFv.Builder.add_stateGas_builder_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.add_stateGas_builder_from
+
+/--
+info: 'PqRegistrationsFv.Validator.stateGas_le_validator_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.stateGas_le_validator_from
+
+/--
+info: 'PqRegistrationsFv.Builder.stateGas_le_builder_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.stateGas_le_builder_from
+
+/--
+info: 'PqRegistrationsFv.Validator.add_stateGas_safe_validator_from' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.add_stateGas_safe_validator_from
+
+/--
+info: 'PqRegistrationsFv.Builder.add_stateGas_safe_builder_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.add_stateGas_safe_builder_from
+
+/--
+info: 'PqRegistrationsFv.Validator.stateGas_le_safe_validator_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Validator.stateGas_le_safe_validator_from
+
+/--
+info: 'PqRegistrationsFv.Builder.stateGas_le_safe_builder_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.Builder.stateGas_le_safe_builder_from
+
+/--
+info: 'PqRegistrationsFv.writesStateGas.eq_1' does not depend on any axioms
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.writesStateGas.eq_1
+
+/--
+info: 'PqRegistrationsFv.writesStateGas.eq_2' does not depend on any axioms
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms PqRegistrationsFv.writesStateGas.eq_2

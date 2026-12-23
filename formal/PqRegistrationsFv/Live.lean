@@ -23,7 +23,7 @@ variable {fork : Fork}
 
 /-! ## The ends of a call -/
 
-/-- What the EIP's add function `add` asks of the frame `ended` that ends a call, with enough gas.
+/-- What the EIP's add function asks of the frame that ends a call, with enough gas.
 
 - When the EIP accepts: no error, no output, the writes of the queue and the log.
 - Otherwise: a revert with no output, and the state reads as at the start. -/
@@ -39,8 +39,7 @@ def AddLive (add : Option ((U256 → U256) × ByteArray)) (message : Message for
   | none => ended.error = some .revert ∧ ended.output = .empty ∧
       TransactionState.ReadsAs ended.state state
 
-/-- A frame that ends a call as the EIP's add function `add` says has no error exactly when `add`
-accepts. -/
+/-- A frame that ends a call as the EIP says has no error exactly when the EIP accepts. -/
 theorem AddLive.ok_iff {add : Option ((U256 → U256) × ByteArray)} {message : Message fork}
     {state : TransactionState} {substate : Substate} {Meter : Type} [GasMeter Meter]
     {ended : Evm fork Meter} (h : AddLive add message state substate ended) :
@@ -93,33 +92,31 @@ variable {message : Message fork} {state : TransactionState} {substate : Substat
 
 The frame that ends it is the stopped frame, rolled back on a failure.
 
-That holds for any lawful meter of gas. -/
-theorem processMessage_of_runFrame {S : TransactionState} {ss : Substate}
-    {stopped : Evm fork Meter}
+That holds for any lawful meter of gas, and any meter that the message starts from. -/
+theorem processMessage_of_runFrame {S : TransactionState} {ss : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {stopped : Evm fork Meter}
     (hmap : ∀ {result : Except EvmError (Evm fork Meter)},
       runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
-        (startFrame message S ss (GasMeter.start message.gas message.reservoir))
-        (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) = result →
-      (processMessage (Meter := Meter) fork message state substate).map Subtype.val =
+        (startFrame message S ss meter) held = result →
+      (processMessage fork message state substate meter held).map Subtype.val =
         result.map (rollbackOnError state))
     (hrun : runFrame (step fork) (step_decreases fork) message.gas
       (processRunner fork message.gas)
-      (startFrame message S ss (GasMeter.start message.gas message.reservoir))
-      (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) = .ok stopped) :
-    ∃ ended, processMessage (Meter := Meter) fork message state substate = .ok ended ∧
+      (startFrame message S ss meter) held = .ok stopped) :
+    ∃ ended, processMessage fork message state substate meter held = .ok ended ∧
       ended.val = rollbackOnError state stopped := by
   have h := hmap hrun
-  cases hp : processMessage (Meter := Meter) fork message state substate with
+  cases hp : processMessage fork message state substate meter held with
   | error e => rw [hp] at h; cases h
   | ok ended => rw [hp] at h; exact ⟨ended, rfl, Except.ok.inj h⟩
 
 /-- A message that ends with a frame rolled back from a revert with no output reverts.
 
-Its state reads as the state it started from, for any lawful meter of gas. -/
-theorem addLive_none_of_revert
+Its state reads as the state it started from, for any lawful meter of gas and start meter. -/
+theorem addLive_none_of_revert {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     {stopped : Evm fork Meter}
-    (hrun : processMessage (Meter := Meter) fork message state substate = .ok ended)
+    (hrun : processMessage fork message state substate meter held = .ok ended)
     (hend : ended.val = rollbackOnError state stopped) (herr : stopped.error = some .revert)
     (hout : stopped.output = .empty) :
     AddLive none message state substate ended.val := by
@@ -128,24 +125,24 @@ theorem addLive_none_of_revert
   simp only [rollbackOnError, herr, Option.isSome_some, ite_true] at hb ⊢
   exact ⟨rfl, hout, TransactionState.readsAs_restoreTxState hb⟩
 
-/-- A message to the code of a contract ends as the EIP's add function `add` says.
+/-- A message to the code of a contract ends as the EIP's add function says.
 
-- With a value, `add` accepts none, and the code reverts with no output from any start.
-- With none, the frame of the message stops as `add` says.
+- With a value, the EIP accepts none, and the code reverts with no output from any start.
+- With none, the frame of the message stops as the EIP says.
 
-That holds for any lawful meter of gas. -/
-theorem addLive_of_frame_meter {add : Option ((U256 → U256) × ByteArray)}
+That holds for any lawful meter of gas, and any meter that the message starts from. -/
+theorem addLive_of_frame_meter {add : Option ((U256 → U256) × ByteArray)} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas}
     -- From Paris, a message starts from the state of its caller.
     (hfork : .paris ≤ fork)
     -- The code address of the message is no precompile.
     (hself : precompileAddress fork message = none)
     -- A message with value moves it.
     (hmove : ValueMoves message state)
-    -- With no value, the frame of the message stops as `add` says.
+    -- With no value, the frame of the message stops as the EIP says.
     (hzero : message.value = 0 → ∃ stopped : Evm fork Meter,
       runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
-        (startFrame message state substate (GasMeter.start message.gas message.reservoir))
-        (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) = .ok stopped ∧
+        (startFrame message state substate meter) held = .ok stopped ∧
       match add with
       | some (store, data) =>
         stopped.error = none ∧ stopped.output = .empty ∧
@@ -158,10 +155,9 @@ theorem addLive_of_frame_meter {add : Option ((U256 → U256) × ByteArray)}
     -- With a value, the code reverts with no output, from any state and substate.
     (hvalue : message.value ≠ 0 → add = none ∧ ∀ S ss, ∃ stopped : Evm fork Meter,
       runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
-        (startFrame message S ss (GasMeter.start message.gas message.reservoir))
-        (Nat.le_of_eq (LawfulGasMeter.gasHeld_start _ _)) = .ok stopped ∧
+        (startFrame message S ss meter) held = .ok stopped ∧
       stopped.error = some .revert ∧ stopped.output = .empty) :
-    ∃ ended, processMessage (Meter := Meter) fork message state substate = .ok ended ∧
+    ∃ ended, processMessage fork message state substate meter held = .ok ended ∧
       AddLive add message state substate ended.val := by
   have hstart := startState_of_paris hfork message state
   by_cases hv : message.value = 0
@@ -198,10 +194,10 @@ theorem addLive_of_frame_meter {add : Option ((U256 → U256) × ByteArray)}
         (fun h => processMessage_map_val transfers hself h) hrun
       exact ⟨ended, hpm, addLive_none_of_revert hpm hend herr hout⟩
 
-/-- A message to the code of a contract ends as the EIP's add function `add` says.
+/-- A message to the code of a contract ends as the EIP's add function says.
 
-- With a value, `add` accepts none, and the code reverts with no output from any start.
-- With none, the frame of the message stops as `add` says. -/
+- With a value, the EIP accepts none, and the code reverts with no output from any start.
+- With none, the frame of the message stops as the EIP says. -/
 theorem addLive_of_frame {add : Option ((U256 → U256) × ByteArray)}
     -- From Paris, a message starts from the state of its caller.
     (hfork : .paris ≤ fork)
@@ -209,7 +205,7 @@ theorem addLive_of_frame {add : Option ((U256 → U256) × ByteArray)}
     (hself : precompileAddress fork message = none)
     -- A message with value moves it.
     (hmove : ValueMoves message state)
-    -- With no value, the frame of the message stops as `add` says.
+    -- With no value, the frame of the message stops as the EIP says.
     (hzero : message.value = 0 → ∃ stopped : Evm fork Nat,
       runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
         (startFrame message state substate (GasMeter.start message.gas message.reservoir))

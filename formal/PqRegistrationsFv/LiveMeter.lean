@@ -4,6 +4,7 @@ public import PqRegistrationsFv.Live
 public import EthLib.Execution.Proofs.Evm.Logic.CallMeter
 public import EthLib.Execution.Proofs.Evm.Logic.StateGasLedger
 public import PqRegistrationsFv.StateGas
+public import PqRegistrationsFv.AnyMeter
 
 /-!
 # Liveness under the state gas meter: the parts both contracts share
@@ -44,8 +45,7 @@ theorem verifierCall_covers {message message' : Message fork} {state : Transacti
   rw [covers.2]
   exact ⟨hv, Nat.le_trans hgas covers.1, rest⟩
 
-/-- A frame that ends a covering message as assumed ends the message up to gas, under one counter.
--/
+/-- A frame that ends a covering message as assumed ends it up to gas, under one counter. -/
 theorem verifiesUpToGas_lowerMeter {verdict : ByteArray → Bool} {caller : Evm fork Nat}
     {caller' : Evm fork StateGasMeter} {message message' : Message fork}
     {child : Evm fork StateGasMeter} (follows : FollowsMeter caller caller')
@@ -57,8 +57,7 @@ theorem verifiesUpToGas_lowerMeter {verdict : ByteArray → Bool} {caller : Evm 
 
 /-- **The verifier assumption under the state gas meter holds of the interpreter.**
 
-The runner of that meter meets it, with the verdict of leanXMSS, for each bound on the gas of
-messages. -/
+The runner meets it, with the verdict of leanXMSS, for each bound on the gas of messages. -/
 theorem meets_verifiesMeter_xmss (hfork : .shapella ≤ fork) (bound : Nat) :
     Meets (VerifiesMeter xmssVerdict) (processRunner (Meter := StateGasMeter) fork bound) := by
   have h := LeanXmssFv.meets_answers_meter hfork bound
@@ -130,26 +129,38 @@ theorem processRunner_ne_error_meter (hfork : .shapella ≤ fork) (bound : Nat)
 
 /-! ## Runs under the state gas meter -/
 
-/-- The start frame of a message under the state gas meter covers the start frame under one counter.
--/
+/-- The start frame of a message under any state gas meter covers a frame under one counter.
+
+That frame holds the execution gas left in the meter.
+The gas that the meter holds must fit a word. -/
+theorem covered_startFrame_from {code : ByteArray} {message : Message fork}
+    (hcode : message.code = code) (state : TransactionState) (substate : Substate)
+    {meter : StateGasMeter} (fits : GasMeter.gasHeld meter < 2 ^ 256) :
+    Covered (At code message 0 [] .empty meter.gasLeft state substate .empty)
+      (startFrame message state substate meter) :=
+  ⟨_, at_startFrame_any hcode state substate meter meter.gasLeft, ⟨meter, Nat.le_refl _, rfl⟩,
+    fits⟩
+
+/-- The start frame of a message under the state gas meter covers the one under one counter. -/
 theorem covered_startFrame {code : ByteArray} {message : Message fork} (hcode : message.code = code)
     (state : TransactionState) (substate : Substate) (fits : message.gas < 2 ^ 256) :
     Covered (At code message 0 [] .empty message.gas state substate .empty)
       (startFrame message state substate (GasMeter.start message.gas message.reservoir)) :=
-  ⟨_, at_startFrame hcode _ _, ⟨_, Nat.le_refl _, rfl⟩, by
-    simpa [startFrame, GasMeter.gasHeld, GasMeter.start, StateGasMeter.gasHeld,
-      StateGasMeter.start] using fits⟩
+  covered_startFrame_from (meter := GasMeter.start message.gas message.reservoir) hcode state
+    substate (by
+      simpa [GasMeter.gasHeld, GasMeter.start, StateGasMeter.gasHeld, StateGasMeter.start]
+        using fits)
 
 /-- A specification over checked code under one counter runs a covering frame to its end.
 
-The run is under the state gas meter, and it stops in a frame that follows a frame of `Q`.
-
-The runner meets the assumption under that meter, and never fails on a covering message of `S`.
--/
+- The run is under the state gas meter.
+- It stops in a frame that follows a frame of the postcondition.
+- The runner meets the assumption under that meter.
+- It never fails on a message that covers one of the messages it may fail on. -/
 theorem runFrame_covered {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
     {S : Evm fork Nat → Message fork → Prop} {P Q : Evm fork Nat → Prop}
-    -- The specification under one counter, whose runner may fail on the messages of `S`.
+    -- The specification under one counter, with the messages its runner may fail on.
     (h : SpecOn fork callee S P Q)
     -- Each frame of the precondition has checked code, its flags, an opcode position and no error.
     (ready : ∀ low, P low → SupportedCode low.code = true ∧
@@ -164,10 +175,10 @@ theorem runFrame_covered {callee : Evm fork Nat → Message fork → Evm fork Na
     -- Any bound on the gas of messages, and a runner that meets the assumption under the meter.
     {bound : Nat} {runChild : MessageRunner fork StateGasMeter bound}
     (meets : MeetsOk calleeH runChild)
-    -- The runner never fails on a message that covers one of `S`, with gas that fits a word.
+    -- The runner never fails on a message that covers one of those, with gas that fits a word.
     (never : ∀ caller message lt e, message.gas < 2 ^ 256 → CoversMessage S caller message →
       runChild caller message lt ≠ .error e)
-    -- A frame that covers a frame of `P`, within the bound.
+    -- A frame that covers a frame of the precondition, within the bound.
     {evm : Evm fork StateGasMeter} (start : Covered P evm)
     (within : GasMeter.gasHeld evm.gas ≤ bound) :
     ∃ stopped, runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok stopped ∧
@@ -220,12 +231,75 @@ theorem runFrame_covered_xmss (hfork : .shapella ≤ fork) {P Q : Evm fork Nat �
 
 /-! ## The state gas of an insertion -/
 
+/-- From Glamsterdam, a message of code that the ledger follows uses the state gas of its slots.
+
+- It starts from any state gas meter, carries no value, and ends with no error.
+- The state gas it uses is that of a new slot per fresh slot, over the net change.
+- A fresh slot holds a nonzero word that was zero before the transaction. -/
+theorem stateGasUsed_sub_of_ledgerCode (hfork : .glamsterdam ≤ fork) {message : Message fork}
+    {state : TransactionState} {substate : Substate} {meter : StateGasMeter}
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The code of the message is one that the ledger follows.
+    (code : LedgerCode message.code = true)
+    -- The code address of the message is no precompile.
+    (hself : precompileAddress fork message = none)
+    -- The message carries no value.
+    (hv : message.value = 0)
+    -- The message runs from the meter, to the frame that ends it.
+    (h : processMessage fork message state substate meter held = .ok ended)
+    -- That frame has no error.
+    (ok : ended.val.error = none) :
+    ended.val.gas.stateGasUsed - meter.stateGasUsed = STORAGE_SET_STATE_GAS *
+      ((ended.val.state.freshSlots.card : Int) - state.freshSlots.card) := by
+  -- With no value, the frame of the code starts from the state and the meter of the message.
+  obtain ⟨S, ss, stopped, within, hs, hend, hval⟩ :=
+    processMessage_frame (Nat.le_trans (by decide) hfork) hself h
+  obtain ⟨rfl, rfl⟩ := hval hv
+  -- With no error, the rollback keeps the frame.
+  have hok : stopped.error = none := by
+    rw [hend] at ok
+    unfold rollbackOnError at ok
+    split at ok <;> exact ok
+  rw [hend]
+  simp only [rollbackOnError, hok, Option.isSome_none, Bool.false_eq_true, ite_false]
+  -- The run of the frame keeps the slot ledger: state gas used less a new slot per fresh slot.
+  have hl := (ledgerKept_runFrame hfork (processRunner_childLedger hfork message.gas) code rfl
+    (fun _ => zero_boundary _) hs hok).2
+  simp only [slotLedger, startFrame] at hl
+  rw [Int.mul_sub]
+  omega
+
+/-- The meter that a message starts with has used no state gas. -/
+theorem stateGasUsed_gasMeter_start (gas reservoir : Nat) :
+    (GasMeter.start (Meter := StateGasMeter) gas reservoir).stateGasUsed = 0 :=
+  StateGasMeter.stateGasUsed_start gas reservoir
+
+/-- A message that fails uses the state gas its meter had used, from a meter that enters a frame.
+
+Such a meter has drawn no state gas from the gas left, and its baseline is its reservoir. -/
+theorem stateGasUsed_processMessage_of_error_from {message : Message fork}
+    {state : TransactionState} {substate : Substate} {meter : StateGasMeter}
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The meter has no state gas from the gas left, and its baseline is its reservoir.
+    (entry : meter.spill = 0 ∧ meter.baseline = meter.reservoir)
+    -- The message runs from the meter, to the frame that ends it.
+    (h : processMessage fork message state substate meter held = .ok ended)
+    -- That frame has an error.
+    (failed : ended.val.error ≠ none) :
+    ended.val.gas.stateGasUsed = meter.stateGasUsed := by
+  -- A failure restores the reservoir to the baseline and drops the state gas from the gas left.
+  obtain ⟨hspill, hres⟩ := StateGasMeter.processMessage_of_error h failed
+  -- The message keeps the starting reservoir and the committed state gas of its meter.
+  have hg := StateGasMeter.processMessage_grant h
+  have hc := StateGasMeter.processMessage_committed h
+  simp only [StateGasMeter.stateGasUsed, hspill, hres, hg, hc, entry.1, entry.2]
+
 /-- From Glamsterdam, the state gas of the fresh slots of an insertion is that of its writes.
 
-The state `post` holds the writes of an insertion into the queue, and the words before the
-transaction.
-
-The state gas `used` is that of a new slot per fresh slot, over the net change from `state`. -/
+- The state after the call holds the writes of an insertion and the words before the transaction.
+- The state gas used is that of a new slot per fresh slot, over the net change. -/
 theorem stateGasUsed_eq_insertStateGas (hfork : .glamsterdam ≤ fork) {target : Address}
     {words : List U256} {state post : TransactionState} {used : Int}
     (hused : used = STORAGE_SET_STATE_GAS * ((post.freshSlots.card : Int) - state.freshSlots.card))
@@ -245,8 +319,7 @@ section Add
 variable {add : Option ((U256 → U256) × ByteArray)} {message : Message fork}
   {state : TransactionState} {substate : Substate}
 
-/-- A frame that stops the add path as the EIP's add function `add` says has no error, or a revert.
--/
+/-- A frame that stops the add path as the EIP says has no error, or a revert. -/
 theorem carried_of_addStops {low : Evm fork Nat}
     (h : match add with
       | some (store, data) =>
@@ -260,8 +333,7 @@ theorem carried_of_addStops {low : Evm fork Nat}
   · exact .inr h.2.1
   · exact .inl h.1
 
-/-- A frame under the state gas meter stops the add path as the frame under one counter it follows.
--/
+/-- A frame under the state gas meter stops the add path as the frame it follows does. -/
 theorem addStops_followsMeter {low : Evm fork Nat} {high : Evm fork StateGasMeter}
     (h : match add with
       | some (store, data) =>
