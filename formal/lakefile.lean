@@ -4,7 +4,7 @@ open Lake DSL
 package «sys-asm-formal»
 
 -- The EVM semantics and its program logic.
-require «EthLib» from git "https://github.com/ethereum/EthLib" @ "e749ea9bf01147b44646a4d334f3a7481a0f0d5e"
+require «EthLib» from git "https://github.com/ethereum/EthLib" @ "72c55570e38f7db0ce7e786fd9ab54b5edf103a0"
 -- EthLib's VCVio and its PolyFun, which the scheme of the verifier also builds against.
 require PolyFun from git "https://github.com/Verified-zkEVM/PolyFun" @
   "7f64d8b21a0e52d5f84b1a9477e9e65e44edf429"
