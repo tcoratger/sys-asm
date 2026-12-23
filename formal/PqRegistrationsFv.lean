@@ -21,3 +21,4 @@ public import PqRegistrationsFv.WritesG
 public import PqRegistrationsFv.ProofOfPossessionAnyGas
 public import PqRegistrationsFv.Validator.Safe
 public import PqRegistrationsFv.Builder.Safe
+public import PqRegistrationsFv.Xmss
