@@ -157,3 +157,39 @@ info: 'PqRegistrationsFv.Builder.processCreateMessage_predeploy' depends on axio
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms PqRegistrationsFv.Builder.processCreateMessage_predeploy
+
+/--
+info: 'PqRegistrationsFv.Validator.add_safe_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.add_safe_validator
+
+/--
+info: 'PqRegistrationsFv.Builder.add_safe_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.add_safe_builder
+
+/--
+info: 'PqRegistrationsFv.Validator.static_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.static_validator
+
+/--
+info: 'PqRegistrationsFv.Builder.static_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.static_builder
+
+/--
+info: 'PqRegistrationsFv.Validator.noCode_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Validator.noCode_validator
+
+/--
+info: 'PqRegistrationsFv.Builder.noCode_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Builder.noCode_builder
