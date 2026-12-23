@@ -791,6 +791,12 @@ info: 'PqRegistrationsFv.Contract.fifo' depends on axioms: [propext, Classical.c
 #print axioms PqRegistrationsFv.Contract.fifo
 
 /--
+info: 'PqRegistrationsFv.Contract.bounded' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.Contract.bounded
+
+/--
 info: 'PqRegistrationsFv.Contract.outputs_chunks' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
@@ -839,6 +845,12 @@ info: 'PqRegistrationsFv.fifo_validator' depends on axioms: [propext, Classical.
 #print axioms PqRegistrationsFv.fifo_validator
 
 /--
+info: 'PqRegistrationsFv.queueBounded_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueBounded_validator
+
+/--
 info: 'PqRegistrationsFv.builderRecord_ofNat' depends on axioms: [propext, Quot.sound]
 -/
 #guard_msgs in
@@ -873,6 +885,12 @@ info: 'PqRegistrationsFv.fifo_builder' depends on axioms: [propext, Classical.ch
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.fifo_builder
+
+/--
+info: 'PqRegistrationsFv.queueBounded_builder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms PqRegistrationsFv.queueBounded_builder
 
 /--
 info: 'PqRegistrationsFv.builderRecordOf_requestWords' depends on axioms: [propext, Classical.choice, Quot.sound]

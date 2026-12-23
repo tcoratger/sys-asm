@@ -10,8 +10,12 @@ public import PqRegistrationsFv.Spec
 - The system call of a block takes requests from the head, in order, and the rest stay.
 - When it takes the whole queue, the head and the tail go back to 0.
 - Over any run from an empty storage, the blocks take each accepted request once, in order.
+- Each block takes as many requests as the EIP says: the queue, up to 1,024.
 - Each record has a fixed size, so the bytes that a block returns give back its list of records.
-- The record that a block returns is the data that the request logged.
+- The record that a block returns is the data that the request logged,
+  with the validator sweep threshold little-endian.
+- The headline results read only what the blocks return, the logs and the queue left:
+  over a run, the returned records, then those still queued, are the logged data, in order.
 -/
 
 @[expose] public section
@@ -339,24 +343,20 @@ theorem takenRequests_empty :
   have hn : numDequeued max read = min max ((read 3).toNat - (read 2).toNat) := Nat.min_comm _ _
   rw [hn]
 
-/-- **When the system call takes the whole queue, the head and the tail go back to 0.**
-
-It also clears the inhibitor. -/
+/-- **When the system call takes the whole queue, the head and the tail go back to 0.** -/
 theorem afterSystemCall_reset
     -- The head is not past the tail.
     (hbounded : QueueBounded read)
     -- The block takes every request of the queue.
     (hall : numDequeued max read = (read 3).toNat - (read 2).toNat) :
     -- The head and the tail are 0 after it.
-    afterSystemCall max .empty read 2 = 0 ∧ afterSystemCall max .empty read 3 = 0 ∧
-      -- The inhibitor is clear.
-      afterSystemCall max .empty read 0 = 0 := by
+    afterSystemCall max .empty read 2 = 0 ∧ afterSystemCall max .empty read 3 = 0 := by
   unfold QueueBounded at hbounded
   have hnext : (read 2).toNat + numDequeued max read = (read 3).toNat := by omega
   unfold afterSystemCall afterDequeue
   simp only [ByteArray.size_empty, ↓reduceIte, hnext]
   exact ⟨by rw [setSlot_ne (by decide), setSlot_ne (by decide), setSlot_eq],
-    by rw [setSlot_ne (by decide), setSlot_eq], setSlot_eq⟩
+    by rw [setSlot_ne (by decide), setSlot_eq]⟩
 
 /-- The system call with no input clears the inhibitor. -/
 theorem afterSystemCall_clears : afterSystemCall max .empty read 0 = 0 := by
@@ -488,8 +488,13 @@ structure History where
   storage : U256 → U256
   /-- What each system call returned, in order. -/
   outputs : List ByteArray
-  /-- The words of the requests that each system call took, in order. -/
+  /-- For each system call, in order, the words of the requests it took.
+
+  They are those at the indices from the head to the head plus the number it dequeues,
+  in the storage before the call, which its output serializes. -/
   taken : List (List (List U256))
+  /-- For each system call, in order, its input and the number of requests queued before it. -/
+  blocks : List (ByteArray × Nat)
   /-- The words of each request that a call added, in order. -/
   accepted : List (List U256)
   /-- The data of the log of each call that added a request, in order. -/
@@ -520,17 +525,20 @@ def Contract.step (c : Contract) (h : History) : Event → History
     { h with
       storage := afterSystemCall MAX_REQUESTS_PER_BLOCK input h.storage
       outputs := h.outputs ++ [systemCallOutput MAX_REQUESTS_PER_BLOCK c.record input h.storage]
-      taken := h.taken ++ [takenRequests c.width MAX_REQUESTS_PER_BLOCK input h.storage] }
+      taken := h.taken ++ [takenRequests c.width MAX_REQUESTS_PER_BLOCK input h.storage]
+      blocks := h.blocks ++ [(input, (h.storage 3).toNat - (h.storage 2).toNat)] }
 
 /-- A run of events from the empty storage, where every word is 0. -/
 def Contract.run (c : Contract) (events : List Event) : History :=
-  events.foldl c.step ⟨fun _ => 0, [], [], [], []⟩
+  events.foldl c.step ⟨fun _ => 0, [], [], [], [], []⟩
 
 /-- What a run keeps true after `k` events, with the record of a request as `recordOf`. -/
 def Contract.Invariant (c : Contract) (recordOf : List U256 → ByteArray) (k : Nat)
     (h : History) : Prop :=
   QueueBounded h.storage ∧ (h.storage 3).toNat ≤ k ∧
     h.taken.flatten ++ queueOf c.width h.storage = h.accepted ∧
+    h.taken.map List.length = h.blocks.map (fun block =>
+      if block.1.size = 0 then min block.2 MAX_REQUESTS_PER_BLOCK else 0) ∧
     h.outputs = h.taken.map fun requests => concatBytes (requests.map recordOf)
 
 section Run
@@ -580,7 +588,7 @@ theorem Contract.step_invariant (hw : 0 < c.width) (hlen : ∀ call, (c.words ca
     {k : Nat} {h : History} (event : Event) (hinv : c.Invariant recordOf k h)
     (hfit : 4 + (k + 1) * c.width ≤ 2 ^ 256) :
     c.Invariant recordOf (k + 1) (c.step h event) := by
-  obtain ⟨hbounded, htail, hqueue, hout⟩ := hinv
+  obtain ⟨hbounded, htail, hqueue, hcount, hout⟩ := hinv
   have hfit' : 4 + ((h.storage 3).toNat + 1) * c.width ≤ 2 ^ 256 :=
     Nat.le_trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _) hfit
   have hfits : QueueFits c.width h.storage := by
@@ -592,12 +600,12 @@ theorem Contract.step_invariant (hw : 0 < c.width) (hlen : ∀ call, (c.words ca
   | add call =>
     rcases hcall : c.add call h.storage with _ | ⟨store, data⟩
     · simp only [Contract.step, hcall]
-      exact ⟨hbounded, by omega, hqueue, hout⟩
+      exact ⟨hbounded, by omega, hqueue, hcount, hout⟩
     · simp only [Contract.step, hcall, Contract.Invariant]
       have hstore := hadd call h.storage store data hcall
       subst hstore
       obtain ⟨h3, h2⟩ := insert_counters (hlen call) hw hfit'
-      refine ⟨?_, ?_, ?_, hout⟩
+      refine ⟨?_, ?_, ?_, hcount, hout⟩
       · unfold QueueBounded at *
         rw [h3, h2]
         omega
@@ -613,14 +621,21 @@ theorem Contract.step_invariant (hw : 0 < c.width) (hlen : ∀ call, (c.words ca
     · rw [afterSystemCall_of_size hsize, systemCallOutput_of_size hsize,
         takenRequests_of_size hsize, takenRequests_empty,
         queueOf_afterSystemCall hbounded hfits, systemCallOutput_eq (hrecord h.storage)]
-      refine ⟨?_, ?_⟩
+      refine ⟨?_, ?_, ?_⟩
       · rw [List.flatten_append, List.flatten_singleton, List.append_assoc,
           List.take_append_drop, hqueue]
+      · simp only [List.map_append, List.map_cons, List.map_nil, hcount, hsize, ↓reduceIte,
+          List.length_take, queueOf, List.length_map, List.length_range]
+        congr 2
+        omega
       · simp only [List.map_append, List.map_cons, List.map_nil, hout]
     · obtain ⟨-, hkeep, hempty⟩ := afterSystemCall_inhibits
         (max := MAX_REQUESTS_PER_BLOCK) (record := c.record) (read := h.storage) hsize
       rw [hempty, takenRequests_of_ne hsize]
-      refine ⟨?_, by simp only [List.map_append, List.map_cons, List.map_nil, hout]; rfl⟩
+      refine ⟨?_, by simp only [List.map_append, List.map_cons, List.map_nil, hcount, hsize,
+        ↓reduceIte, List.length_nil], by
+          simp only [List.map_append, List.map_cons, List.map_nil, hout]
+          rfl⟩
       rw [List.flatten_append, List.flatten_singleton, List.append_nil,
         queueOf_congr (hkeep 2 (by decide)) (hkeep 3 (by decide)) fun i hi j hj => by
           have hslot : 4 + i * c.width + j < 2 ^ 256 := by
@@ -656,6 +671,8 @@ theorem Contract.foldl_invariant (hw : 0 < c.width)
 The requests that the blocks took, then those still in the queue, are the requests that the calls
 added, in the order of the calls.
 
+Each block with no input took the queue, up to 1,024 requests, and a block with input took none.
+
 Each block returned the records of the requests it took, in order. -/
 theorem Contract.fifo (hw : 0 < c.width) (hlen : ∀ call, (c.words call).length = c.width)
     (hadd : ∀ call read store data, c.add call read = some (store, data) →
@@ -664,11 +681,22 @@ theorem Contract.fifo (hw : 0 < c.width) (hlen : ∀ call, (c.words call).length
     (events : List Event) (hfit : 4 + events.length * c.width ≤ 2 ^ 256) :
     (c.run events).taken.flatten ++ queueOf c.width (c.run events).storage =
         (c.run events).accepted ∧
+      (c.run events).taken.map List.length = (c.run events).blocks.map (fun block =>
+        if block.1.size = 0 then min block.2 MAX_REQUESTS_PER_BLOCK else 0) ∧
       (c.run events).outputs =
-        (c.run events).taken.map fun requests => concatBytes (requests.map recordOf) := by
-  have h := c.foldl_invariant hw hlen hadd hrecord events 0 ⟨fun _ => 0, [], [], [], []⟩
-    ⟨by simp [QueueBounded], by simp, by simp [queueOf], rfl⟩ (by simpa using hfit)
-  exact h.2.2
+        (c.run events).taken.map fun requests => concatBytes (requests.map recordOf) :=
+  (c.foldl_invariant hw hlen hadd hrecord events 0 ⟨fun _ => 0, [], [], [], [], []⟩
+    ⟨by simp [QueueBounded], by simp, by simp [queueOf], rfl, rfl⟩ (by simpa using hfit)).2.2
+
+/-- Over a run from the empty storage, the head of the queue is never past its tail. -/
+theorem Contract.bounded (hw : 0 < c.width) (hlen : ∀ call, (c.words call).length = c.width)
+    (hadd : ∀ call read store data, c.add call read = some (store, data) →
+      store = insert (c.words call) read)
+    (hrecord : ∀ read i, c.record read (BitVec.ofNat 256 i) = recordOf (requestAt c.width read i))
+    (events : List Event) (hfit : 4 + events.length * c.width ≤ 2 ^ 256) :
+    QueueBounded (c.run events).storage :=
+  (c.foldl_invariant hw hlen hadd hrecord events 0 ⟨fun _ => 0, [], [], [], [], []⟩
+    ⟨by simp [QueueBounded], by simp, by simp [queueOf], rfl, rfl⟩ (by simpa using hfit)).1
 
 /-- When every record has `size` bytes, the outputs cut into records are those of the requests
 that the blocks took, in order. -/
@@ -721,7 +749,7 @@ theorem Contract.fifo_logs {toRecord : ByteArray → ByteArray} {size : Nat} (hw
     (c.run events).outputs.flatMap (chunks size) ++
         (queueOf c.width (c.run events).storage).map recordOf =
       (c.run events).logs.map toRecord := by
-  obtain ⟨hqueue, hout⟩ := c.fifo hw hlen hadd hrecord events hfit
+  obtain ⟨hqueue, -, hout⟩ := c.fifo hw hlen hadd hrecord events hfit
   rw [Contract.outputs_chunks hsize hrecordSize hout, ← List.map_append, hqueue]
   exact c.foldl_logs hcontent events _ rfl
 
@@ -822,20 +850,34 @@ theorem addValidator_inhibited {verdict : ByteArray → Bool} {chainId value : U
 
 The blocks take each added request once, in the order of the calls, and the rest wait.
 
-No request is lost, repeated or reordered. -/
+No request is lost, repeated or reordered, and no block takes fewer than the EIP says.
+
+The theorem below on the logs states this with only what the blocks return. -/
 theorem fifo_validator (events : List Event)
-    -- Each event adds at most one request, and all their slots are below `2^256`.
+    -- The run has few enough events that every slot of a request stays below `2^256`.
     (hfit : 4 + events.length * 5 ≤ 2 ^ 256) :
     -- The requests that the blocks took, in order, then those still in the queue,
     (validatorContract.run events).taken.flatten ++
           queueOf 5 (validatorContract.run events).storage =
         -- are the requests that the calls added, in order.
         (validatorContract.run events).accepted ∧
+      -- A block with no input took the queue, up to 1,024 requests; one with input took none.
+      (validatorContract.run events).taken.map List.length =
+        (validatorContract.run events).blocks.map (fun block =>
+          if block.1.size = 0 then min block.2 MAX_REQUESTS_PER_BLOCK else 0) ∧
       -- Each block returned the records of the requests it took, in order.
       (validatorContract.run events).outputs =
         (validatorContract.run events).taken.map fun requests =>
           concatBytes (requests.map validatorRecordOf) :=
   validatorContract.fifo (by decide) (fun _ => rfl) (fun _ _ _ _ h => addValidator_insert h)
+    validatorRecord_ofNat events hfit
+
+/-- Over any run from the empty storage, the head of the validator queue is never past its tail. -/
+theorem queueBounded_validator (events : List Event)
+    -- The run has few enough events that every slot of a request stays below `2^256`.
+    (hfit : 4 + events.length * 5 ≤ 2 ^ 256) :
+    QueueBounded (validatorContract.run events).storage :=
+  validatorContract.bounded (by decide) (fun _ => rfl) (fun _ _ _ _ h => addValidator_insert h)
     validatorRecord_ofNat events hfit
 
 /-! ## The builder queue -/
@@ -936,20 +978,34 @@ theorem addBuilder_inhibited {verdict : ByteArray → Bool} {chainId value : U25
 
 The blocks take each added request once, in the order of the calls, and the rest wait.
 
-No request is lost, repeated or reordered. -/
+No request is lost, repeated or reordered, and no block takes fewer than the EIP says.
+
+The theorem below on the logs states this with only what the blocks return. -/
 theorem fifo_builder (events : List Event)
-    -- Each event adds at most one request, and all their slots are below `2^256`.
+    -- The run has few enough events that every slot of a request stays below `2^256`.
     (hfit : 4 + events.length * 4 ≤ 2 ^ 256) :
     -- The requests that the blocks took, in order, then those still in the queue,
     (builderContract.run events).taken.flatten ++
           queueOf 4 (builderContract.run events).storage =
         -- are the requests that the calls added, in order.
         (builderContract.run events).accepted ∧
+      -- A block with no input took the queue, up to 1,024 requests; one with input took none.
+      (builderContract.run events).taken.map List.length =
+        (builderContract.run events).blocks.map (fun block =>
+          if block.1.size = 0 then min block.2 MAX_REQUESTS_PER_BLOCK else 0) ∧
       -- Each block returned the records of the requests it took, in order.
       (builderContract.run events).outputs =
         (builderContract.run events).taken.map fun requests =>
           concatBytes (requests.map builderRecordOf) :=
   builderContract.fifo (by decide) (fun _ => rfl) (fun _ _ _ _ h => addBuilder_insert h)
+    builderRecord_ofNat events hfit
+
+/-- Over any run from the empty storage, the head of the builder queue is never past its tail. -/
+theorem queueBounded_builder (events : List Event)
+    -- The run has few enough events that every slot of a request stays below `2^256`.
+    (hfit : 4 + events.length * 4 ≤ 2 ^ 256) :
+    QueueBounded (builderContract.run events).storage :=
+  builderContract.bounded (by decide) (fun _ => rfl) (fun _ _ _ _ h => addBuilder_insert h)
     builderRecord_ofNat events hfit
 
 /-! ## The records carry what the requester sent -/
@@ -1109,9 +1165,11 @@ theorem builderRecordOf_added {verdict : ByteArray → Bool} {chainId value : U2
 
 /-- **Over any run from the empty storage, the validator blocks return what the requesters logged.**
 
+This is the headline result: it reads only the outputs, the logs and the queue left.
+
 Each request comes back once, in the order of the calls, with its sweep threshold little-endian. -/
 theorem fifo_validator_logs (events : List Event)
-    -- Each event adds at most one request, and all their slots are below `2^256`.
+    -- The run has few enough events that every slot of a request stays below `2^256`.
     (hfit : 4 + events.length * 5 ≤ 2 ^ 256) :
     -- What the blocks returned, cut into records of 150 bytes, then the records still queued,
     (validatorContract.run events).outputs.flatMap (chunks 150) ++
@@ -1124,9 +1182,11 @@ theorem fifo_validator_logs (events : List Event)
 
 /-- **Over any run from the empty storage, the builder blocks return what the requesters logged.**
 
+This is the headline result: it reads only the outputs, the logs and the queue left.
+
 Each request comes back once, in the order of the calls, byte for byte. -/
 theorem fifo_builder_logs (events : List Event)
-    -- Each event adds at most one request, and all their slots are below `2^256`.
+    -- The run has few enough events that every slot of a request stays below `2^256`.
     (hfit : 4 + events.length * 4 ≤ 2 ^ 256) :
     -- What the blocks returned, cut into records of 108 bytes, then the records still queued,
     (builderContract.run events).outputs.flatMap (chunks 108) ++

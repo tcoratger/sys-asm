@@ -67,23 +67,27 @@ From Glamsterdam, the results under the state gas meter, or under the meter of t
 - **Queue.** The queue of the EIP is first in, first out.
   These results are about the EIP as `Spec.lean` writes it.
   The results above show that the code does what the EIP says, one call at a time.
+  - The main result reads only what the system calls return, the logs and the queue left.
+    Over any run of adds and system calls from an empty storage,
+    the outputs, cut into records, then the records still queued,
+    are the data that the accepted adds logged, in order.
+    So no request is lost, repeated or reordered.
+  - A record has 150 bytes (validator) or 108 bytes (builder),
+    so the output of a system call cuts back into its list of records.
+  - Each record is the data that the add logged.
+    The builder record is the log itself.
+    The validator record writes the last 2 bytes of the log, the sweep threshold, in reverse order:
+    the EIP returns it little-endian, as SSZ does, and logs it big-endian, as the input has it.
+  - In words of the storage, the requests that the system calls took, then those still queued,
+    are the accepted requests, in order.
+    A system call with no input takes the queue, up to 1,024 requests, and one with input none.
   - An accepted add puts its request at the end of the queue and keeps every earlier request.
   - A system call with no input takes up to 1,024 requests from the front, in order.
     It returns their records, and the queue loses exactly those requests.
   - When it takes the whole queue, the head and the tail go back to 0.
   - A system call with input sets the inhibitor, and every add fails while it is set.
     The next system call with no input clears it.
-  - Over any run of adds and system calls from an empty storage,
-    the requests that the system calls took, then those still queued,
-    are the accepted requests, in the order of their adds.
-    So no request is lost, repeated or reordered.
-  - Each system call returns the records of the requests it took, in order.
-    A record has 150 bytes (validator) or 108 bytes (builder),
-    so the output of a system call cuts back into its list of records.
-  - Each record is the data that the add logged.
-    The builder record is the log itself.
-    The validator record writes the last 2 bytes of the log, the sweep threshold, in reverse order:
-    the EIP returns it little-endian, as SSZ does, and logs it big-endian, as the input has it.
+  - Over any run from an empty storage, the head of the queue stays at or before its tail.
 - **Deployment.**
   - The initcode returns the runtime code for 139 (validator) or 121 (builder) gas.
   - With value, it reverts for 20 gas.
