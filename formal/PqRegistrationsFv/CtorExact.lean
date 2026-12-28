@@ -7,8 +7,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.Copy
 /-!
 # The constructors charge only execution gas
 
-- Both constructors have the same 18 opcodes, and only the pushed size differs.
-- A run of either initcode stays on those opcodes, whatever the stack, the gas and the value.
+- Both constructors have the same 7 opcodes, and only the pushed size differs.
+- From an empty stack, a run of either initcode stays on them, whatever the gas and the value.
 - So a run of the initcode under one counter charges only execution gas.
 - That run carries exactly to the state gas meter of EIP-8037.
 -/
@@ -28,26 +28,20 @@ variable {fork : Fork}
 
 /-- The opcodes of a constructor, at their positions. -/
 def CTOR_OPS : List (Nat × UInt8) :=
-  [(0, 0x34), (1, 0x60), (3, 0x57), (4, 0x61), (7, 0x80), (8, 0x60), (10, 0x5f), (11, 0x39),
-    (12, 0x5f), (13, 0xf3), (14, 0x5b), (15, 0x5f), (16, 0x5f), (17, 0xfd)]
+  [(0, 0x61), (3, 0x80), (4, 0x60), (6, 0x5f), (7, 0x39), (8, 0x5f), (9, 0xf3)]
 
-/-- A code that starts with the constructor that returns `size` bytes from byte 18.
+/-- A code that starts with the constructor that returns `size` bytes from byte 10.
 
-- It checks the value, jumps to byte 14 on a value, and reverts there.
-- With no value, it copies `size` bytes from byte 18 to memory and returns them. -/
+It copies those bytes to memory and returns them, and never reads the value. -/
 structure Ctor (code : ByteArray) (size : U256) : Prop where
-  /-- The code holds the 18 bytes of the constructor. -/
-  fits : 18 ≤ code.size
+  /-- The code holds the 10 bytes of the constructor. -/
+  fits : 10 ≤ code.size
   /-- It has the opcodes of the constructor. -/
   ops : CTOR_OPS.all (fun q => byteAtOrZero code q.1 == q.2) = true
-  /-- The first push gives the destination 14. -/
-  push1 : pushData code 1 1 = 14
-  /-- The second push gives the size. -/
-  push2 : pushData code 4 2 = size
-  /-- The third push gives the offset 18. -/
-  push3 : pushData code 8 1 = 18
-  /-- Byte 14 is a valid jump destination. -/
-  dest : isValidJumpDest (validJumpDestinations code) 14 = true
+  /-- The first push gives the size. -/
+  push1 : pushData code 0 2 = size
+  /-- The second push gives the offset 10. -/
+  push2 : pushData code 4 1 = 10
 
 /-- A constructor has its opcode at each position of the table. -/
 theorem Ctor.byte {code : ByteArray} {size : U256} (h : Ctor code size) {p : Nat} {b : UInt8}
@@ -63,21 +57,19 @@ theorem pushData_zero (code : ByteArray) (pc : Nat) : pushData code pc 0 = 0 := 
 /-! ## The frames of a run -/
 
 /-- The program counters and stacks of the frames of a run of a constructor. -/
-def ctorFrames (size value : U256) : List (Nat × List U256) :=
-  [(0, []), (1, [value]), (3, [14, value]), (4, []), (7, [size]), (8, [size, size]),
-    (10, [18, size, size]), (11, [0, 18, size, size]), (12, [size]), (13, [0, size]), (14, []),
-    (15, []), (16, [0]), (17, [0, 0])]
+def ctorFrames (size : U256) : List (Nat × List U256) :=
+  [(0, []), (3, [size]), (4, [size, size]), (6, [10, size, size]), (7, [0, 10, size, size]),
+    (8, [size]), (9, [0, size])]
 
-/-- A frame of a run of a constructor: its code, its jump destinations, and a row of the table.
+/-- A frame of a run of a constructor: its code, and a row of the table.
 
 While it runs, its program counter and stack are one row of the table. -/
 def CtorAt (code : ByteArray) (size : U256) (evm : Evm fork Nat) : Prop :=
-  evm.code = code ∧ evm.validJumpDestinations = validJumpDestinations code ∧
-    (evm.running = true → (evm.pc, evm.stack.val) ∈ ctorFrames size evm.message.value)
+  evm.code = code ∧ (evm.running = true → (evm.pc, evm.stack.val) ∈ ctorFrames size)
 
 /-- The part of a frame of a run that a step must give. -/
 private abbrev Next (size : U256) (evm : Evm fork Nat) : Prop :=
-  evm.running = true → (evm.pc, evm.stack.val) ∈ ctorFrames size evm.message.value
+  evm.running = true → (evm.pc, evm.stack.val) ∈ ctorFrames size
 
 /-- One step of an instruction that pays, then gives a frame: every step from it is one of those. -/
 private theorem step_pays {evm after : Evm fork Nat} {byte : UInt8} {op : Op}
@@ -96,72 +88,27 @@ private theorem step_pays {evm after : Evm fork Nat} {byte : UInt8} {op : Op}
 private theorem next_halt (size : U256) (evm : Evm fork Nat) (e : EvmError) :
     Next size (exceptionalHalt evm e) := fun h => by simp [exceptionalHalt] at h
 
-/-- JUMPI with a nonzero condition, to a valid destination: pay, then jump. -/
-private theorem jumpiStep_taken {evm : Evm fork Nat} {destination condition : U256}
-    (h : evm.stack.val = [destination, condition]) (nonzero : condition ≠ 0)
-    (valid : isValidJumpDest evm.validJumpDestinations destination.toNat = true) :
-    jumpiStep evm = (GasMeter.charge evm.gas OPCODE_JUMPI).map fun gas =>
-      { evm with stack := ⟨[], by decide⟩, gas, pc := destination.toNat } := by
-  cases hc : GasMeter.charge evm.gas OPCODE_JUMPI with
-  | error e =>
-    have hs : evm.stack = ⟨[destination, condition], h ▸ evm.stack.property⟩ := Subtype.ext h
-    simp [jumpiStep, popWord, chargeGas, hs, Stack.pop, hc, bind, Except.bind, Except.map, pure,
-      Except.pure]
-  | ok gas =>
-    rw [jumpiStep_of_isValidJumpDest h nonzero hc valid]
-    rfl
-
 variable {code : ByteArray} {size : U256}
 
 /-- **A step from a frame of a run of a constructor gives a frame of the run.** -/
 theorem ctorAt_step (hfork : .shapella ≤ fork) (hC : Ctor code size) {evm after : Evm fork Nat}
     (hs : Step fork evm after) (h : CtorAt code size evm) : CtorAt code size after := by
-  obtain ⟨hc, hj, ht⟩ := h
-  have hk := hs.keepsCode
-  refine ⟨hk.1.trans hc, hk.2.trans hj, ?_⟩
+  obtain ⟨hc, ht⟩ := h
+  refine ⟨hs.keepsCode.1.trans hc, ?_⟩
   have running := hs.running
   have hfront : Fork.frontier ≤ fork := Nat.zero_le _
-  have hbyz : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
   have mem := ht running
   simp only [ctorFrames, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at mem
   have fits := hC.fits
   -- Each case: the program counter, the stack, and the opcode there.
   rcases mem with ⟨hpc, hst⟩ | ⟨hpc, hst⟩ | ⟨hpc, hst⟩ | ⟨hpc, hst⟩ | ⟨hpc, hst⟩ | ⟨hpc, hst⟩ |
-    ⟨hpc, hst⟩ | ⟨hpc, hst⟩ | ⟨hpc, hst⟩ | ⟨hpc, hst⟩ | ⟨hpc, hst⟩ | ⟨hpc, hst⟩ | ⟨hpc, hst⟩ |
     ⟨hpc, hst⟩
-  · -- CALLVALUE.
-    refine step_pays (R := Next size) (byte := 0x34) running (by rw [hc, hpc]; omega)
-      (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
-      (ofByte_of_decode (op := .callvalue) rfl hfront) rfl
-      (readFrame_of_length_lt (by simp [hst, STACK_LIMIT])) (next_halt size evm) (fun gas _ => ?_)
-      hs
-    simp [ctorFrames, hpc, hst]
-  · -- PUSH1 14.
-    refine step_pays (R := Next size) (byte := 0x60) running (by rw [hc, hpc]; omega)
-      (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
-      (ofByte_of_decode (op := .push 1) rfl hfront) (instruction_push 1)
-      (pushN_of_length_lt (by simp [hst, STACK_LIMIT])) (next_halt size evm) (fun gas _ => ?_) hs
-    simp [ctorFrames, hpc, hst, hc, hC.push1]
-  · -- JUMPI to 14 on a value.
-    by_cases zero : evm.message.value = 0
-    · refine step_pays (R := Next size) (byte := 0x57) running (by rw [hc, hpc]; omega)
-        (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
-        (ofByte_of_decode (op := .jumpi) rfl hfront) instruction_jumpi
-        (jumpiStep_zero (rest := []) (by rw [hst, zero])) (next_halt size evm) (fun gas _ => ?_)
-        hs
-      simp [ctorFrames, hpc]
-    · refine step_pays (R := Next size) (byte := 0x57) running (by rw [hc, hpc]; omega)
-        (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
-        (ofByte_of_decode (op := .jumpi) rfl hfront) instruction_jumpi
-        (jumpiStep_taken hst zero (by rw [hj]; exact hC.dest)) (next_halt size evm)
-        (fun gas _ => ?_) hs
-      simp [ctorFrames]
   · -- PUSH2 of the size.
     refine step_pays (R := Next size) (byte := 0x61) running (by rw [hc, hpc]; omega)
       (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
       (ofByte_of_decode (op := .push 2) rfl hfront) (instruction_push 2)
       (pushN_of_length_lt (by simp [hst, STACK_LIMIT])) (next_halt size evm) (fun gas _ => ?_) hs
-    simp [ctorFrames, hpc, hst, hc, hC.push2]
+    simp [ctorFrames, hpc, hst, hc, hC.push1]
   · -- DUP1.
     refine step_pays (R := Next size) (byte := 0x80) running (by rw [hc, hpc]; omega)
       (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
@@ -170,12 +117,12 @@ theorem ctorAt_step (hfork : .shapella ≤ fork) (hC : Ctor code size) {evm afte
       (next_halt size evm)
       (fun gas _ => ?_) hs
     simp [ctorFrames, hpc, hst]
-  · -- PUSH1 18.
+  · -- PUSH1 10.
     refine step_pays (R := Next size) (byte := 0x60) running (by rw [hc, hpc]; omega)
       (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
       (ofByte_of_decode (op := .push 1) rfl hfront) (instruction_push 1)
       (pushN_of_length_lt (by simp [hst, STACK_LIMIT])) (next_halt size evm) (fun gas _ => ?_) hs
-    simp [ctorFrames, hpc, hst, hc, hC.push3]
+    simp [ctorFrames, hpc, hst, hc, hC.push2]
   · -- PUSH0.
     refine step_pays (R := Next size) (byte := 0x5f) running (by rw [hc, hpc]; omega)
       (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
@@ -200,33 +147,6 @@ theorem ctorAt_step (hfork : .shapella ≤ fork) (hC : Ctor code size) {evm afte
       (ofByte_of_decode (op := .«return») rfl hfront) instruction_return
       (returnStep_cons hst) (next_halt size evm) (fun gas h => ?_) hs
     simp at h
-  · -- JUMPDEST.
-    refine step_pays (R := Next size) (byte := 0x5b) running (by rw [hc, hpc]; omega)
-      (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
-      (ofByte_of_decode (op := .jumpdest) rfl hfront) instruction_jumpdest
-      (jumpdestStep_eq evm) (next_halt size evm) (fun gas _ => ?_) hs
-    simp [ctorFrames, hpc, hst]
-  · -- PUSH0.
-    refine step_pays (R := Next size) (byte := 0x5f) running (by rw [hc, hpc]; omega)
-      (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
-      (ofByte_of_decode (op := .push 0) rfl hfork) (instruction_push 0)
-      (pushN_of_length_lt (by simp [hst, STACK_LIMIT])) (next_halt size evm) (fun gas _ => ?_) hs
-    simp [ctorFrames, hpc, hst, pushData_zero]
-  · -- PUSH0.
-    refine step_pays (R := Next size) (byte := 0x5f) running (by rw [hc, hpc]; omega)
-      (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
-      (ofByte_of_decode (op := .push 0) rfl hfork) (instruction_push 0)
-      (pushN_of_length_lt (by simp [hst, STACK_LIMIT])) (next_halt size evm) (fun gas _ => ?_) hs
-    simp [ctorFrames, hpc, hst, pushData_zero]
-  · -- REVERT stops the frame.
-    refine step_pays (R := Next size) (byte := 0xfd) running (by rw [hc, hpc]; omega)
-      (by simp only [hc, hpc]; exact hC.byte (by simp [CTOR_OPS]) (by omega))
-      (ofByte_of_decode (op := .revert) rfl hbyz) (instruction_revert hbyz)
-      (by
-        rw [revertStep_eq, returnStep_cons hst]
-        exact (comp_map (f := Except EvmError) _ _ _).symm)
-      (next_halt size evm) (fun gas h => ?_) hs
-    simp at h
 
 /-- A frame whose opcode is `b`, when it is in the code, charges only execution gas if `b` does. -/
 private theorem meterExactAt_of_byte {evm : Evm fork Nat} {b : UInt8}
@@ -246,12 +166,11 @@ private theorem ctorOps_meterExact :
 /-- **A running frame of a run of a constructor charges only execution gas.** -/
 theorem meterExactAt_of_ctorAt (hC : Ctor code size) {evm : Evm fork Nat}
     (h : CtorAt code size evm) (running : evm.running = true) : MeterExactAt evm := by
-  obtain ⟨hc, -, ht⟩ := h
+  obtain ⟨hc, ht⟩ := h
   -- The program counter is one of the positions of the opcodes of the constructor.
-  have hpc : evm.pc ∈ (ctorFrames size evm.message.value).map Prod.fst :=
+  have hpc : evm.pc ∈ (ctorFrames size).map Prod.fst :=
     List.mem_map.mpr ⟨_, ht running, rfl⟩
-  rw [show (ctorFrames size evm.message.value).map Prod.fst = CTOR_OPS.map Prod.fst from rfl]
-    at hpc
+  rw [show (ctorFrames size).map Prod.fst = CTOR_OPS.map Prod.fst from rfl] at hpc
   obtain ⟨⟨p, b⟩, mem, hp⟩ := List.mem_map.mp hpc
   cases hp
   exact meterExactAt_of_byte (b := b) (fun inside => by
@@ -273,7 +192,7 @@ theorem ctorAt_of_at {message : Message fork} {gas : Nat}
     {state : EthLib.Execution.State.TransactionState} {substate : Substate}
     {returnData : ByteArray} {evm : Evm fork Nat}
     (h : At code message 0 [] .empty gas state substate returnData evm) : CtorAt code size evm := by
-  obtain ⟨hc, hj, -, hpc, hst, -⟩ := h
-  exact ⟨hc, hj, fun _ => by simp [ctorFrames, hpc, hst]⟩
+  obtain ⟨hc, -, -, hpc, hst, -⟩ := h
+  exact ⟨hc, fun _ => by simp [ctorFrames, hpc, hst]⟩
 
 end PqRegistrationsFv

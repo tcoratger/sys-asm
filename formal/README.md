@@ -3,9 +3,9 @@
 This folder proves that the two EIP-8483 pre-registration contracts do what the EIP says.
 The proofs read the bytes in `bytecode/`, so the assembler is not trusted.
 The validator runtime code has 547 bytes, and the builder runtime code has 477.
-The EIP is read at commit [`abd1963`][eip-8483] of its pull request.
+The EIP is read at commit [`33cc0a9`][eip-8483] of its pull request.
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md
 
 ## What the proof trusts
 
@@ -89,11 +89,11 @@ From Glamsterdam, the results under the state gas meter, or under the meter of t
     The next system call with no input clears it.
   - Over any run from an empty storage, the head of the queue stays at or before its tail.
 - **Deployment.**
-  - The initcode returns the runtime code for 139 (validator) or 121 (builder) gas.
-  - With value, it reverts for 20 gas.
-  - A creation that runs the initcode with no value deploys exactly the runtime code.
-  - From Glamsterdam, it pays 247 or 211 execution gas and 836,910 or 729,810 state gas.
-  - A creation with value reverts, and the state reads as before it.
+  - The initcode returns the runtime code for 124 (validator) or 106 (builder) gas.
+  - A creation that runs the initcode deploys exactly the runtime code.
+  - From Glamsterdam, it pays 232 or 196 execution gas and 836,910 or 729,810 state gas.
+  - The initcode does not check the value, so a creation with value deploys the same code.
+    The value moves to the new contract.
   - The EIP-7997 factory, called with the salt and the initcode, deploys at the EIP-8483 address.
   - From Glamsterdam, that call pays the state gas of the new account and of the code, no more.
   - The new account costs 183,600 state gas, or none if the address already holds a balance.
@@ -124,7 +124,10 @@ They are `propext`, `Classical.choice` and `Quot.sound` at most.
 - **Calls that liveness excludes.** Liveness assumes a call that is not static.
   It also assumes an existing contract account and a depth below 1,024.
   A call with value must move its ether.
-- **Creation with value.** Its revert is proved when the transfer of the ether succeeds.
+- **Creation with value.** The theorems assume that the transfer of the ether succeeds.
+  The EIP says that the contracts have no withdrawal path, so a deployment should send no value.
+  No theorem states that.
+  The theorems about the factory cover a call with no value only.
 - **Meter of a revert.** A reverted call pays no state gas when its meter enters a frame.
   Such a meter has drawn no state gas from the gas left, and its reservoir is its baseline.
   That holds at the start of every frame, and after the commit of EIP-7702 authorizations.

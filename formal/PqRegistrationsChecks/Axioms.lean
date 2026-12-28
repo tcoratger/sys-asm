@@ -87,22 +87,10 @@ info: 'PqRegistrationsFv.Validator.initcode_returns_code' depends on axioms: [pr
 #print axioms PqRegistrationsFv.Validator.initcode_returns_code
 
 /--
-info: 'PqRegistrationsFv.Validator.initcode_reverts_of_value' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms PqRegistrationsFv.Validator.initcode_reverts_of_value
-
-/--
 info: 'PqRegistrationsFv.Builder.initcode_returns_code' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms PqRegistrationsFv.Builder.initcode_returns_code
-
-/--
-info: 'PqRegistrationsFv.Builder.initcode_reverts_of_value' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms PqRegistrationsFv.Builder.initcode_reverts_of_value
 
 /--
 info: 'PqRegistrationsFv.pop_calldata_validator' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -537,30 +525,6 @@ info: 'PqRegistrationsFv.Builder.stateGas_le_safe_builder' depends on axioms: [p
 #print axioms PqRegistrationsFv.Builder.stateGas_le_safe_builder
 
 /--
-info: 'PqRegistrationsFv.Validator.processCreateMessage_reverts_of_value' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PqRegistrationsFv.Validator.processCreateMessage_reverts_of_value
-
-/--
-info: 'PqRegistrationsFv.Builder.processCreateMessage_reverts_of_value' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PqRegistrationsFv.Builder.processCreateMessage_reverts_of_value
-
-/--
-info: 'PqRegistrationsFv.Validator.processCreateMessage_reverts_of_value_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PqRegistrationsFv.Validator.processCreateMessage_reverts_of_value_stateGas
-
-/--
-info: 'PqRegistrationsFv.Builder.processCreateMessage_reverts_of_value_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PqRegistrationsFv.Builder.processCreateMessage_reverts_of_value_stateGas
-
-/--
 info: 'PqRegistrationsFv.Validator.runFrame_factory_stateGas_of_meter' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
@@ -585,12 +549,6 @@ info: 'PqRegistrationsFv.Validator.processCreateMessage_getAccountCode_stateGas'
 #print axioms PqRegistrationsFv.Validator.processCreateMessage_getAccountCode_stateGas
 
 /--
-info: 'PqRegistrationsFv.Validator.runFrame_initcode_reverts_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PqRegistrationsFv.Validator.runFrame_initcode_reverts_stateGas
-
-/--
 info: 'PqRegistrationsFv.Validator.runFrame_factory_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
@@ -607,12 +565,6 @@ info: 'PqRegistrationsFv.Builder.processCreateMessage_getAccountCode_stateGas' d
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms PqRegistrationsFv.Builder.processCreateMessage_getAccountCode_stateGas
-
-/--
-info: 'PqRegistrationsFv.Builder.runFrame_initcode_reverts_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PqRegistrationsFv.Builder.runFrame_initcode_reverts_stateGas
 
 /--
 info: 'PqRegistrationsFv.Builder.runFrame_factory_stateGas' depends on axioms: [propext, Classical.choice, Quot.sound]

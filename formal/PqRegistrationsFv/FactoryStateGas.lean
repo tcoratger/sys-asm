@@ -140,7 +140,7 @@ theorem runFrame_factory_stateGas (hglam : .glamsterdam ≤ fork)
       stopped.state.getAccountCode VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
         .ok CODE := by
   -- The call data has the salt, then the initcode.
-  have hsize : message.calldata.size = 597 := by rw [hcalldata]; exact size_calldata
+  have hsize : message.calldata.size = 589 := by rw [hcalldata]; exact size_calldata
   have hsalt : loadWord message.calldata 0 32 = SALT := by rw [hcalldata]; exact loadWord_calldata
   have hinitcode : message.calldata.extract 32 message.calldata.size = INITCODE := by
     rw [hsize, hcalldata]; exact extract_calldata
@@ -180,7 +180,8 @@ theorem runFrame_factory_stateGas (hglam : .glamsterdam ≤ fork)
       (fun _ created _ _ _ _ htarget hmsgGas hres hvalue _ hcode _ hcodeAddress _ _ _ _ _ => by
         obtain ⟨ended, hrun, herr, hdeployed, hgasEnd, -⟩ :=
           processCreateMessage_getAccountCode_stateGas (state := created) hglam
-            (hcode.trans hinitcode) hcodeAddress (hvalue.trans hv)
+            (hcode.trans hinitcode) hcodeAddress
+            (creationValueMoves_of_value_eq_zero (hvalue.trans hv) _)
             (by rw [hmsgGas]; exact hdeployExec) (by rw [hmsgGas, hres]; exact hdeployState)
         exact ⟨ended, hrun, herr, by rw [hgasEnd, hmsgGas, hres], htarget ▸ hdeployed⟩)
       hat hmeter within
@@ -314,7 +315,7 @@ theorem runFrame_factory_stateGas (hglam : .glamsterdam ≤ fork)
       stopped.state.getAccountCode BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS =
         .ok CODE := by
   -- The call data has the salt, then the initcode.
-  have hsize : message.calldata.size = 527 := by rw [hcalldata]; exact size_calldata
+  have hsize : message.calldata.size = 519 := by rw [hcalldata]; exact size_calldata
   have hsalt : loadWord message.calldata 0 32 = SALT := by rw [hcalldata]; exact loadWord_calldata
   have hinitcode : message.calldata.extract 32 message.calldata.size = INITCODE := by
     rw [hsize, hcalldata]; exact extract_calldata
@@ -354,7 +355,8 @@ theorem runFrame_factory_stateGas (hglam : .glamsterdam ≤ fork)
       (fun _ created _ _ _ _ htarget hmsgGas hres hvalue _ hcode _ hcodeAddress _ _ _ _ _ => by
         obtain ⟨ended, hrun, herr, hdeployed, hgasEnd, -⟩ :=
           processCreateMessage_getAccountCode_stateGas (state := created) hglam
-            (hcode.trans hinitcode) hcodeAddress (hvalue.trans hv)
+            (hcode.trans hinitcode) hcodeAddress
+            (creationValueMoves_of_value_eq_zero (hvalue.trans hv) _)
             (by rw [hmsgGas]; exact hdeployExec) (by rw [hmsgGas, hres]; exact hdeployState)
         exact ⟨ended, hrun, herr, by rw [hgasEnd, hmsgGas, hres], htarget ▸ hdeployed⟩)
       hat hmeter within

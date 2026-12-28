@@ -9,7 +9,7 @@ Each operation of the EIP is a function of the storage and of the call.
 
 The source is the pseudocode of [EIP-8483][eip-8483] at the hegota-devnet-2 revision.
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md
 -/
 
 @[expose] public section
@@ -26,45 +26,45 @@ open EthLib.Execution.Blocks.RequestQueue (setSlot taken numDequeued)
 
 It is `INHIBITOR` of the [shared constants][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#shared -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#shared -/
 def INHIBITOR : U256 := BitVec.allOnes 256
 
 /-- The address of the leanXMSS verifier, `0xF6CC809047689a1aDf3cee4F53D6F1aA980c8483`.
 
 It is `LEANXMSS_VERIFIER_ADDRESS` of the [shared constants][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#shared -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#shared -/
 def LEANXMSS_VERIFIER_ADDRESS : Address :=
   EthLib.Base.Address.ofNat 0xF6CC809047689a1aDf3cee4F53D6F1aA980c8483
 
-/-- The address of the validator contract, `0x49712d0f0EB49256e45299F9b50F1Df6080A8483`.
+/-- The address of the validator contract, `0x8b60B223EedAaffD3d87794C0233a8cB540a8483`.
 
 It is `VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` of [EIP-8483][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#validators -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#validators -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
-  EthLib.Base.Address.ofNat 0x49712d0f0EB49256e45299F9b50F1Df6080A8483
+  EthLib.Base.Address.ofNat 0x8b60B223EedAaffD3d87794C0233a8cB540a8483
 
-/-- The address of the builder contract, `0x6314E499445033fc9Cd5facdde35275e550B8483`.
+/-- The address of the builder contract, `0xfdA7E1f25B9142e1E4E3e2B01cF8Be40620b8483`.
 
 It is `BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS` of [EIP-8483][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#builders -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#builders -/
 def BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
-  EthLib.Base.Address.ofNat 0x6314E499445033fc9Cd5facdde35275e550B8483
+  EthLib.Base.Address.ofNat 0xfdA7E1f25B9142e1E4E3e2B01cF8Be40620b8483
 
 /-- The most requests that a block takes from either queue, 1,024.
 
 It is the maximum per block of both queues in [EIP-8483][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#validators -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#validators -/
 def MAX_REQUESTS_PER_BLOCK : Nat := 1024
 
 /-- `keccak256("leanXMSS validator registration proof of possession v1")`.
 
 It is `VALIDATOR_POP_DOMAIN` of the [pseudocode][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#add-pq-registration-request -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#add-pq-registration-request -/
 def VALIDATOR_POP_DOMAIN : U256 :=
   0xb9052fef9c1d7bf181bb4b7cc035611927d16315c98efa9cb0ab1b20d9ce5333
 
@@ -72,7 +72,7 @@ def VALIDATOR_POP_DOMAIN : U256 :=
 
 It is `BUILDER_POP_DOMAIN` of the [builder contract][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#builder-pq-registration-request-contract -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#builder-pq-registration-request-contract -/
 def BUILDER_POP_DOMAIN : U256 :=
   0x5654fdebb59ef4357514dda715e61c6b234b1eb45090e015c2c2b3d0d7bac873
 
@@ -80,7 +80,7 @@ def BUILDER_POP_DOMAIN : U256 :=
 
 It is `VERIFY_SELECTOR` of the [pseudocode][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#add-pq-registration-request -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#add-pq-registration-request -/
 def VERIFY_SELECTOR : ByteArray := ⟨#[0xde, 0x8f, 0x50, 0xa1]⟩
 
 /-! ## Bytes -/
@@ -119,7 +119,7 @@ The chain ID is a 32-byte big-endian word.
 
 It is `message` of `valid_proof_of_possession` in the [pseudocode][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#add-pq-registration-request -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#add-pq-registration-request -/
 def popMessage (domain chainId : U256) (blsPubkey xmssPubkey : ByteArray) : ByteArray :=
   wordBytes (keccak (wordBytes domain ++ wordBytes chainId ++ blsPubkey ++ xmssPubkey)) ++ zeros 8
 
@@ -193,7 +193,7 @@ It follows the EIP when the head is not past the tail, which every write of the 
 
 It is `process_pq_registration_requests` of the [system call][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#system-call -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#system-call -/
 def afterSystemCall (max : Nat) (input : ByteArray) (read : U256 → U256) : U256 → U256 :=
   if input.size = 0 then setSlot (afterDequeue max read) 0 0 else setSlot read 0 INHIBITOR
 
@@ -246,7 +246,7 @@ A consolidation has 128 bytes: the key, 32 zero bytes, the key of the target.
 
 It is the add functions of the [pseudocode][eip-8483].
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#add-pq-registration-request -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#add-pq-registration-request -/
 def addValidator (verdict : ByteArray → Bool) (chainId : U256) (caller : Address) (value : U256)
     (input : ByteArray) (read : U256 → U256) : Option ((U256 → U256) × ByteArray) :=
   let pubkey := input.extract 0 48
@@ -321,7 +321,7 @@ A request has 2,352 bytes: the key, the 40 bytes of PQ data, the signature.
 
 It is the [builder contract][eip-8483] of the EIP.
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/abd196349a5a41cf52b3edf169dca04180cf088d/EIPS/eip-8483.md#builder-pq-registration-request-contract -/
+[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md#builder-pq-registration-request-contract -/
 def addBuilder (verdict : ByteArray → Bool) (chainId : U256) (caller : Address) (value : U256)
     (input : ByteArray) (read : U256 → U256) : Option ((U256 → U256) × ByteArray) :=
   let pubkey := input.extract 0 48

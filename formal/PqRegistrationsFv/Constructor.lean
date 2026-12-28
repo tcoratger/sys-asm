@@ -7,9 +7,9 @@ public import EthLib.Execution.Proofs.Evm.Logic.Steps
 /-!
 # The constructors return the runtime code
 
-- Run from its first byte with no value, each initcode returns its runtime code, byte for byte.
-- With value, it reverts with no output.
-- Either way, it keeps the state and the substate.
+- Run from its first byte, each initcode returns its runtime code, byte for byte.
+- It reads no value, so it does so with or without one.
+- It keeps the state and the substate.
 - The deposit of the code is in the deployment modules.
 -/
 
@@ -29,8 +29,8 @@ namespace Validator
 
 /-- The initcode ends with the runtime code, from the end of the constructor. -/
 theorem bufferRead_initcode :
-    -- The constructor in front of the runtime code is `0x12` bytes long, so 18 bytes.
-    (⟨(bufferRead INITCODE 0x12 CODE_SIZE).toArray⟩ : ByteArray) = CODE := by
+    -- The constructor in front of the runtime code is `0x0a` bytes long, so 10 bytes.
+    (⟨(bufferRead INITCODE 0x0a CODE_SIZE).toArray⟩ : ByteArray) = CODE := by
   -- The number of the initcode ends with the number of the runtime code.
   have hlow : INITCODE_NUMBER % 2 ^ (8 * 547) = CODE_NUMBER % 2 ^ (8 * 547) := by
     decide +kernel
@@ -43,31 +43,26 @@ theorem bufferRead_initcode :
   simp only [INITCODE, CODE_SIZE, NatCode.byteAtOrZero_ofNat, NatCode.natByte,
     INITCODE_SIZE] at hi ⊢
   rw [ite_eq_left (by omega), ite_eq_left (by omega),
-    show 565 - 1 - (0x12 + i) = 547 - 1 - (0 + i) by omega]
+    show 557 - 1 - (0x0a + i) = 547 - 1 - (0 + i) by omega]
   have key : INITCODE_NUMBER >>> (8 * (547 - 1 - (0 + i))) % 2 ^ 8 =
       CODE_NUMBER >>> (8 * (547 - 1 - (0 + i))) % 2 ^ 8 := by
     rw [NatCode.shiftRight_mod_two_pow _ _ 8 (8 * 547) (by omega), hlow,
       ← NatCode.shiftRight_mod_two_pow _ _ 8 (8 * 547) (by omega)]
   rw [← UInt8.ofNat_mod_size, key, UInt8.ofNat_mod_size]
 
-/-- The gas of the initcode: the check of the value, the copy of 547 bytes and the return. -/
-def INITCODE_GAS : Nat := 139
+/-- The gas of the initcode: the copy of 547 bytes and the return. -/
+def INITCODE_GAS : Nat := 124
 
 /-- **The initcode returns the runtime code.**
 
-From Shapella, a call of the initcode with no value returns exactly the runtime code.
+From Shapella, a call of the initcode returns exactly the runtime code, whatever its value.
 
-It keeps the state and the substate, and uses 139 gas. -/
-theorem initcode_returns_code (hfork : .shapella ≤ fork) (hv : message.value = 0)
-    (hgas : INITCODE_GAS ≤ gas) :
+It keeps the state and the substate, and uses 124 gas. -/
+theorem initcode_returns_code (hfork : .shapella ≤ fork) (hgas : INITCODE_GAS ≤ gas) :
     Spec fork (At INITCODE message 0 [] .empty gas state substate returnData)
       (Halted false CODE (gas - INITCODE_GAS) state substate) := by
   unfold INITCODE_GAS at hgas ⊢
   refine Spec.seq (Triple.of_imp fun _ h => known_of_at_empty h) ?_
-  iterate 2 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
-  -- No value: JUMPI to the revert is not taken.
-  refine Triple.seq (Known.of_at fun _ => jumpi_of_eq_zero (by evm_code [INITCODE, INITCODE_NUMBER,
-    INITCODE_SIZE]) (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) (by omega) hv) ?_
   iterate 4 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
   -- The copy of the runtime code to memory.
   refine Triple.seq (codecopy_known (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])
@@ -84,37 +79,14 @@ theorem initcode_returns_code (hfork : .shapella ≤ fork) (hv : message.value =
     (by simp [ByteArray.size, bufferRead_length])).consequence (fun _ h => h)
     fun _ h => by rw [hcode] at h; exact h
 
-/-- **The initcode reverts on value.**
-
-From Shapella, a call of the initcode with value reverts with no output.
-
-It keeps the state and the substate, and uses 20 gas. -/
-theorem initcode_reverts_of_value (hfork : .shapella ≤ fork) (hv : message.value ≠ 0)
-    (hgas : 20 ≤ gas) :
-    Spec fork (At INITCODE message 0 [] .empty gas state substate returnData)
-      (Halted true .empty (gas - 20) state substate) := by
-  refine Spec.seq (Triple.of_imp fun _ h => known_of_at_empty h) ?_
-  iterate 2 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
-  -- Value: JUMPI jumps to the revert.
-  refine Triple.seq (Known.of_at fun _ => jumpi_taken (by evm_code [INITCODE, INITCODE_NUMBER,
-    INITCODE_SIZE]) (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) (by omega) hv
-    (by evm_dest [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])) ?_
-  evm_tidyK
-  iterate 3 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
-  intro evm hk
-  exact (revert_none (Nat.le_trans (by decide) hfork)
-    (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])
-    (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])).consequence
-    (fun _ h => h) (fun _ h => h) evm hk.1
-
 end Validator
 
 namespace Builder
 
 /-- The initcode ends with the runtime code, from the end of the constructor. -/
 theorem bufferRead_initcode :
-    -- The constructor in front of the runtime code is `0x12` bytes long, so 18 bytes.
-    (⟨(bufferRead INITCODE 0x12 CODE_SIZE).toArray⟩ : ByteArray) = CODE := by
+    -- The constructor in front of the runtime code is `0x0a` bytes long, so 10 bytes.
+    (⟨(bufferRead INITCODE 0x0a CODE_SIZE).toArray⟩ : ByteArray) = CODE := by
   -- The number of the initcode ends with the number of the runtime code.
   have hlow : INITCODE_NUMBER % 2 ^ (8 * 477) = CODE_NUMBER % 2 ^ (8 * 477) := by
     decide +kernel
@@ -127,31 +99,26 @@ theorem bufferRead_initcode :
   simp only [INITCODE, CODE_SIZE, NatCode.byteAtOrZero_ofNat, NatCode.natByte,
     INITCODE_SIZE] at hi ⊢
   rw [ite_eq_left (by omega), ite_eq_left (by omega),
-    show 495 - 1 - (0x12 + i) = 477 - 1 - (0 + i) by omega]
+    show 487 - 1 - (0x0a + i) = 477 - 1 - (0 + i) by omega]
   have key : INITCODE_NUMBER >>> (8 * (477 - 1 - (0 + i))) % 2 ^ 8 =
       CODE_NUMBER >>> (8 * (477 - 1 - (0 + i))) % 2 ^ 8 := by
     rw [NatCode.shiftRight_mod_two_pow _ _ 8 (8 * 477) (by omega), hlow,
       ← NatCode.shiftRight_mod_two_pow _ _ 8 (8 * 477) (by omega)]
   rw [← UInt8.ofNat_mod_size, key, UInt8.ofNat_mod_size]
 
-/-- The gas of the initcode: the check of the value, the copy of 477 bytes and the return. -/
-def INITCODE_GAS : Nat := 121
+/-- The gas of the initcode: the copy of 477 bytes and the return. -/
+def INITCODE_GAS : Nat := 106
 
 /-- **The initcode returns the runtime code.**
 
-From Shapella, a call of the initcode with no value returns exactly the runtime code.
+From Shapella, a call of the initcode returns exactly the runtime code, whatever its value.
 
-It keeps the state and the substate, and uses 121 gas. -/
-theorem initcode_returns_code (hfork : .shapella ≤ fork) (hv : message.value = 0)
-    (hgas : INITCODE_GAS ≤ gas) :
+It keeps the state and the substate, and uses 106 gas. -/
+theorem initcode_returns_code (hfork : .shapella ≤ fork) (hgas : INITCODE_GAS ≤ gas) :
     Spec fork (At INITCODE message 0 [] .empty gas state substate returnData)
       (Halted false CODE (gas - INITCODE_GAS) state substate) := by
   unfold INITCODE_GAS at hgas ⊢
   refine Spec.seq (Triple.of_imp fun _ h => known_of_at_empty h) ?_
-  iterate 2 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
-  -- No value: JUMPI to the revert is not taken.
-  refine Triple.seq (Known.of_at fun _ => jumpi_of_eq_zero (by evm_code [INITCODE, INITCODE_NUMBER,
-    INITCODE_SIZE]) (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) (by omega) hv) ?_
   iterate 4 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
   -- The copy of the runtime code to memory.
   refine Triple.seq (codecopy_known (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])
@@ -167,29 +134,6 @@ theorem initcode_returns_code (hfork : .shapella ≤ fork) (hv : message.value =
     (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) List.mem_cons_self
     (by simp [ByteArray.size, bufferRead_length])).consequence (fun _ h => h)
     fun _ h => by rw [hcode] at h; exact h
-
-/-- **The initcode reverts on value.**
-
-From Shapella, a call of the initcode with value reverts with no output.
-
-It keeps the state and the substate, and uses 20 gas. -/
-theorem initcode_reverts_of_value (hfork : .shapella ≤ fork) (hv : message.value ≠ 0)
-    (hgas : 20 ≤ gas) :
-    Spec fork (At INITCODE message 0 [] .empty gas state substate returnData)
-      (Halted true .empty (gas - 20) state substate) := by
-  refine Spec.seq (Triple.of_imp fun _ h => known_of_at_empty h) ?_
-  iterate 2 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
-  -- Value: JUMPI jumps to the revert.
-  refine Triple.seq (Known.of_at fun _ => jumpi_taken (by evm_code [INITCODE, INITCODE_NUMBER,
-    INITCODE_SIZE]) (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]) (by omega) hv
-    (by evm_dest [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])) ?_
-  evm_tidyK
-  iterate 3 evm_stepK [INITCODE, INITCODE_NUMBER, INITCODE_SIZE]
-  intro evm hk
-  exact (revert_none (Nat.le_trans (by decide) hfork)
-    (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])
-    (by evm_code [INITCODE, INITCODE_NUMBER, INITCODE_SIZE])).consequence
-    (fun _ h => h) (fun _ h => h) evm hk.1
 
 end Builder
 
