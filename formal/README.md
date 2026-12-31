@@ -3,9 +3,9 @@
 This folder proves that the two EIP-8483 pre-registration contracts do what the EIP says.
 The proofs read the bytes in `bytecode/`, so the assembler is not trusted.
 The validator runtime code has 547 bytes, and the builder runtime code has 477.
-The EIP is read at commit [`33cc0a9`][eip-8483] of its pull request.
+The EIP is read at commit [`f47b12c`][eip-8483], where it was merged.
 
-[eip-8483]: https://github.com/ethereum/EIPs/blob/33cc0a97f1255e3c8c42fbc104642b65dc3da419/EIPS/eip-8483.md
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md
 
 ## What the proof trusts
 
